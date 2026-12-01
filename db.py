@@ -44,7 +44,7 @@ class _DBWrapper:
         q = self._sql(query)
         if self._pg:
             cur = self._conn.cursor()
-            cur.execute(q, tuple(params))
+            cur.execute(q, tuple(params) if params else None)
             return cur
         return self._conn.execute(q, tuple(params))
 
@@ -132,7 +132,7 @@ def _ensure_bill_no_column(db: _DBWrapper) -> None:
 def _backfill_missing_bill_numbers(db: _DBWrapper) -> None:
     missing_months = db.fetchall(
         "SELECT DISTINCT month_key FROM invoices "
-        "WHERE bill_no IS NULL OR bill_no = '' OR bill_no NOT LIKE 'SPOT-%'"
+        "WHERE bill_no IS NULL OR bill_no = '' OR substr(bill_no, 1, 5) <> 'SPOT-'"
     )
     if not missing_months:
         return
@@ -141,13 +141,13 @@ def _backfill_missing_bill_numbers(db: _DBWrapper) -> None:
     for m_row in missing_months:
         mk = m_row["month_key"]
         existing_rows = db.fetchall(
-            "SELECT bill_no FROM invoices WHERE month_key = ? AND bill_no LIKE 'SPOT-%'",
+            "SELECT bill_no FROM invoices WHERE month_key = ? AND substr(COALESCE(bill_no, ''), 1, 5) = 'SPOT-'",
             (mk,),
         )
         seq = max((_extract_bill_seq(r["bill_no"]) for r in existing_rows), default=0)
         pending_rows = db.fetchall(
             "SELECT id, invoice_date FROM invoices "
-            "WHERE month_key = ? AND (bill_no IS NULL OR bill_no = '' OR bill_no NOT LIKE 'SPOT-%') "
+            "WHERE month_key = ? AND (bill_no IS NULL OR bill_no = '' OR substr(bill_no, 1, 5) <> 'SPOT-') "
             "ORDER BY invoice_date ASC, id ASC",
             (mk,),
         )
@@ -156,12 +156,16 @@ def _backfill_missing_bill_numbers(db: _DBWrapper) -> None:
             updates.append((format_bill_no(r["invoice_date"], seq), int(r["id"])))
 
     if updates:
-        sql = db._sql("UPDATE invoices SET bill_no = ? WHERE id = ?")
         if db._pg:
+            vals = ",".join("(%s, %s::integer)" for _ in updates)
+            flat = [x for pair in updates for x in pair]
             with db._conn.cursor() as cur:
-                cur.executemany(sql, updates)
+                cur.execute(
+                    f"UPDATE invoices AS inv SET bill_no = v.b FROM (VALUES {vals}) AS v(b, id) WHERE inv.id = v.id",
+                    flat,
+                )
         else:
-            db._conn.executemany(sql, updates)
+            db._conn.executemany("UPDATE invoices SET bill_no = ? WHERE id = ?", updates)
 
 
 def init_db() -> None:
@@ -294,7 +298,8 @@ def upsert_invoices(items: list[dict[str, Any]]) -> tuple[int, int]:
         month_keys = sorted({n["month_key"] for n in to_insert})
         mk_placeholders = ",".join("?" for _ in month_keys)
         bill_rows = db.fetchall(
-            f"SELECT month_key, bill_no FROM invoices WHERE month_key IN ({mk_placeholders}) AND bill_no LIKE 'SPOT-%'",
+            f"SELECT month_key, bill_no FROM invoices WHERE month_key IN ({mk_placeholders}) "
+            "AND substr(COALESCE(bill_no, ''), 1, 5) = 'SPOT-'",
             month_keys,
         )
         month_seq: dict[str, int] = {mk: 0 for mk in month_keys}
