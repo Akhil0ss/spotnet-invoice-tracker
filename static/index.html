@@ -965,7 +965,11 @@
     renderBulkBar();
 
     if (!total) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;white-space:normal;">No records for ${escapeHtml(currentMonth)}. Tap Refresh.</td></tr>`;
+      const hasFilter = document.getElementById("searchInput").value.trim() || document.getElementById("statusFilter").value !== "all" || document.getElementById("dateRangeFilter").value !== "month";
+      const emptyMsg = hasFilter
+        ? `🔍 Is filter/search ke liye ${escapeHtml(currentMonth)} me koi record nahi mila.`
+        : `📭 ${escapeHtml(currentMonth)} me abhi tak koi invoice generate nahi hua hai.`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px 12px;white-space:normal;font-weight:600;">${emptyMsg}</td></tr>`;
       return;
     }
 
