@@ -512,11 +512,22 @@
       .actions .btn .btn-label { font-size: 9px; font-weight: 600; }
       .th-full { display: none; }
       .th-short { display: inline; }
-      .filters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; padding: 7px; margin-bottom: 8px; }
+      .filters {
+        display: grid;
+        grid-template-columns: 82px minmax(52px, 1fr) 54px 58px 56px;
+        gap: 3px;
+        padding: 5px;
+        margin-bottom: 8px;
+        align-items: center;
+      }
       .filters label { display: none; }
-      #monthPicker { grid-column: span 2; width: 100%; min-width: 0; padding: 6px 4px; font-size: 11px; }
-      #searchInput { grid-column: span 4; width: 100%; min-width: 0; padding: 6px 8px; font-size: 11px; }
-      #statusFilter, #dateRangeFilter, #sortOrder { grid-column: span 2; width: 100%; min-width: 0; padding: 6px 4px; font-size: 11px; }
+      #monthPicker, #searchInput, #statusFilter, #dateRangeFilter, #sortOrder {
+        width: 100%;
+        min-width: 0;
+        padding: 5px 2px;
+        font-size: 10px;
+      }
+      #searchInput { padding: 5px 5px; }
       .table-wrap { overflow-x: hidden; }
       .table-wrap table { width: 100%; table-layout: auto; font-size: 11px; }
       .table-wrap th, .table-wrap td { padding: 5px 4px; font-size: 11px; }
