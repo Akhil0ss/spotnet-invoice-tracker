@@ -41,8 +41,37 @@ def get_app_pin() -> str:
     return (values.get("APP_PIN") or os.getenv("APP_PIN") or "1234").strip()
 
 
+def hash_pin(pin: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt.encode("utf-8"), 200_000).hex()
+    return f"pbkdf2_sha256${salt}${dk}"
+
+
+def verify_pin_hash(pin: str, stored: str) -> bool:
+    if stored.startswith("pbkdf2_sha256$"):
+        parts = stored.split("$")
+        if len(parts) != 3:
+            return False
+        _, salt, expected_hex = parts
+        dk = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt.encode("utf-8"), 200_000).hex()
+        return hmac.compare_digest(dk, expected_hex)
+    return hmac.compare_digest(pin, stored)
+
+
+def check_app_pin(pin: str) -> bool:
+    candidate = pin.strip()
+    db_hash = db.get_setting("app_pin_hash", "")
+    if db_hash:
+        return verify_pin_hash(candidate, db_hash)
+    values = dotenv_values(ENV_PATH) if ENV_PATH.exists() else {}
+    env_hash = (values.get("APP_PIN_HASH") or os.getenv("APP_PIN_HASH") or "").strip()
+    if env_hash:
+        return verify_pin_hash(candidate, env_hash)
+    return hmac.compare_digest(candidate, get_app_pin())
+
+
 def _session_secret() -> bytes:
-    key = os.getenv("SESSION_SECRET") or f"{get_app_pin()}:{os.getenv('JAZE_API_KEY', 'spotnet')}"
+    key = os.getenv("SESSION_SECRET") or os.getenv("JAZE_API_KEY") or get_app_pin()
     return hashlib.sha256(key.encode("utf-8")).digest()
 
 
@@ -204,8 +233,7 @@ def auth_status(request: Request) -> dict[str, Any]:
 
 @app.post("/api/auth/login")
 def auth_login(body: PinLoginRequest, response: Response) -> dict[str, Any]:
-    expected = get_app_pin()
-    if not hmac.compare_digest(body.pin.strip(), expected):
+    if not check_app_pin(body.pin):
         raise HTTPException(status_code=401, detail="Galat PIN. Dobara try karein.")
     ttl = 60 * 60 * 24 * 7
     token = _sign_session(int(time.time()) + ttl)
@@ -409,25 +437,26 @@ async def test_jaze() -> dict[str, Any]:
 
 @app.post("/api/settings/env", dependencies=[Depends(require_auth)])
 def save_env_settings(body: EnvConfigRequest) -> dict[str, Any]:
+    new_pin = body.new_pin.strip()
+    if not new_pin:
+        return {"ok": False, "message": "Naya PIN daalein."}
+
+    pin_hash = hash_pin(new_pin)
+    db.set_setting("app_pin_hash", pin_hash)
+
     if IS_VERCEL:
         return {
-            "ok": False,
-            "message": "Vercel par credentials/PIN Vercel Dashboard -> Environment Variables me update karein.",
+            "ok": True,
+            "message": "Naya PIN secure hash me save ho gaya (Vercel Env dashboard se manual update hota hai).",
         }
-    existing = dotenv_values(ENV_PATH) if ENV_PATH.exists() else {}
-    new_vals = {
-        "JAZE_BASE_URL": existing.get("JAZE_BASE_URL") or "https://live.jazenetworks.com",
-        "JAZE_API_TOKEN": body.api_token.strip() or (existing.get("JAZE_API_TOKEN") or ""),
-        "JAZE_API_KEY": body.api_key.strip() or (existing.get("JAZE_API_KEY") or ""),
-        "JAZE_INVOICES_ENDPOINT": body.endpoint.strip(),
-        "APP_PIN": body.new_pin.strip() or (existing.get("APP_PIN") or "1234"),
-        "SYNC_HOUR_IST": existing.get("SYNC_HOUR_IST") or "14",
-        "SYNC_MINUTE_IST": existing.get("SYNC_MINUTE_IST") or "0",
-        "PORT": existing.get("PORT") or "8000",
-    }
-    lines = [f"{k}={v}" for k, v in new_vals.items()]
-    ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return {"ok": True, "message": "Settings saved to local .env"}
+
+    if ENV_PATH.exists():
+        existing = dotenv_values(ENV_PATH)
+        existing_dict = {k: (v or "") for k, v in existing.items() if k != "APP_PIN"}
+        existing_dict["APP_PIN_HASH"] = pin_hash
+        lines = [f"{k}={v}" for k, v in existing_dict.items()]
+        ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"ok": True, "message": "Naya PIN secure hash me local .env aur DB me save ho gaya!"}
 
 
 @app.get("/api/export/excel", dependencies=[Depends(require_auth)])
