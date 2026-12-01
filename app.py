@@ -244,27 +244,33 @@ async def vercel_cron_sync(request: Request) -> dict[str, Any]:
 
 # --- Protected Invoice & Sync Endpoints ---
 @app.get("/api/invoices", dependencies=[Depends(require_auth)])
-def list_invoices(month: str = "", search: str = "", status: str = "all") -> dict[str, Any]:
+def list_invoices(
+    month: str = "",
+    search: str = "",
+    status: str = "all",
+    date_range: str = "month",
+    sort: str = "asc",
+    page: int = 1,
+    page_size: int = 10,
+    include_analytics: bool = True,
+) -> dict[str, Any]:
     target_month = month or datetime.now(IST).strftime("%Y-%m")
-    rows = db.get_monthly_invoices(target_month, search=search, status=status)
-    analytics = db.get_analytics(target_month)
-    months = db.get_available_months()
-    if target_month not in months:
-        months.append(target_month)
-        months.sort(reverse=True)
+    return db.get_invoices_page(
+        month_key=target_month,
+        search=search,
+        status=status,
+        date_range=date_range,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+        include_analytics=include_analytics,
+    )
 
-    return {
-        "month": target_month,
-        "months": months,
-        "rows": rows,
-        "analytics": analytics,
-        "sync_info": {
-            "last_sync_at": db.get_setting("last_sync_at", "Never"),
-            "last_sync_status": db.get_setting("last_sync_status", ""),
-            "last_sync_message": db.get_setting("last_sync_message", ""),
-            "default_rate": db.get_setting("default_rate", ""),
-        },
-    }
+
+@app.get("/api/analytics", dependencies=[Depends(require_auth)])
+def get_analytics_only(month: str = "") -> dict[str, Any]:
+    target_month = month or datetime.now(IST).strftime("%Y-%m")
+    return db.get_analytics(target_month)
 
 
 @app.post("/api/invoices/sync", dependencies=[Depends(require_auth)])

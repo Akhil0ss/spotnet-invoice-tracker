@@ -424,7 +424,7 @@
       .topbar { padding: 9px 10px; gap: 8px; margin-bottom: 8px; }
       .brand-group { width: 100%; justify-content: space-between; }
       .brand h1 { font-size: 16px; }
-      .actions { width: 100%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+      .actions { width: 100%; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
       .actions .btn {
         display: flex;
         flex-direction: column;
@@ -536,8 +536,8 @@
 </head>
 <body>
 
-  <!-- PIN Lock Screen -->
-  <div id="lockScreen" class="lock-screen">
+  <!-- PIN Lock Screen (hidden initially so reload never flashes lock screen when logged in) -->
+  <div id="lockScreen" class="lock-screen hidden">
     <div class="lock-card">
       <h1>🔒 SpotNet Services</h1>
       <p>Monthly Invoices kholne ke liye PIN daalein</p>
@@ -572,10 +572,9 @@
       </div>
       <div class="actions">
         <button class="btn btn-primary" data-tip="Refresh" title="Refresh" onclick="syncIncremental(false)">↻<span class="btn-label"> Refresh</span></button>
-        <button class="btn btn-green" data-tip="Export Excel" title="Export Excel" onclick="exportExcel()">📊<span class="btn-label"> Excel</span></button>
         <button class="btn" data-tip="Print / PDF" title="Print / PDF" onclick="printFullMonth()">🖨<span class="btn-label"> PDF</span></button>
         <button class="btn" data-tip="Add Entry" title="Add Entry" onclick="openManualModal()">➕<span class="btn-label"> Add</span></button>
-        <button class="btn" data-tip="Settings" title="Settings" onclick="openSettingsModal()">⚙<span class="btn-label"> Settings</span></button>
+        <button class="btn" data-tip="Settings" title="Settings" onclick="openSettingsModal()">⚙<span class="btn-label"> PIN</span></button>
         <button class="btn" data-tip="Lock App" title="Lock App" onclick="logout()">🔒<span class="btn-label"> Lock</span></button>
       </div>
     </div>
@@ -727,12 +726,11 @@
     <div class="modal">
       <h2>⚠ Year-End Backup (<span id="yeYearLbl"></span>)</h2>
       <p style="font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.45;">
-        31 December ke baad purane saal ke invoices DB se clean kiye ja sakte hain (sabhi users ke <strong>Custom Rates safe rahenge</strong>). Pehle poora saal export kar lein:
+        31 December ke baad purane saal ke invoices DB se clean kiye ja sakte hain (sabhi users ke <strong>Custom Rates safe rahenge</strong>). Pehle poora saal PDF export kar lein:
       </p>
       <div id="yeMsg" style="font-size:12px;color:var(--orange-dark);min-height:18px;margin-bottom:8px;"></div>
       <div class="modal-actions" style="flex-wrap:wrap;justify-content:flex-start;">
         <button class="btn btn-primary" onclick="printFullYear()">🖨 Full Year PDF</button>
-        <button class="btn btn-green" onclick="exportFullYearExcel()">📊 Full Year Excel</button>
         <button class="btn btn-danger" onclick="cleanupYearData()">🗑 Clean Year</button>
         <button class="btn" onclick="closeModal('yearEndModal')">Later</button>
       </div>
@@ -743,14 +741,36 @@
 
 <script>
   const PAGE_SIZE = 10;
-  let currentMonth = new Date().toISOString().slice(0, 7);
-  let allRows = [];
-  let currentPage = 1;
+  let currentMonth = localStorage.getItem("sn_month") || new Date().toISOString().slice(0, 7);
+  let currentPage = Math.max(1, parseInt(localStorage.getItem("sn_page") || "1", 10) || 1);
+  let activeTab = localStorage.getItem("sn_tab") || "invoices";
+  let pageRows = [];
+  let totalRows = 0;
+  let totalPages = 1;
   let pendingConfirmId = null;
   let selectedIds = new Set();
   let bulkConfirmTarget = null;
-  let isPrintingAll = false;
   let toastTimer = null;
+  let loadSeq = 0;
+
+  function saveViewState() {
+    localStorage.setItem("sn_month", currentMonth);
+    localStorage.setItem("sn_page", String(currentPage));
+    localStorage.setItem("sn_tab", activeTab);
+    localStorage.setItem("sn_status", document.getElementById("statusFilter").value);
+    localStorage.setItem("sn_range", document.getElementById("dateRangeFilter").value);
+    localStorage.setItem("sn_sort", document.getElementById("sortOrder").value);
+  }
+
+  function restoreViewState() {
+    document.getElementById("monthPicker").value = currentMonth;
+    const st = localStorage.getItem("sn_status");
+    const rg = localStorage.getItem("sn_range");
+    const sr = localStorage.getItem("sn_sort");
+    if (st) document.getElementById("statusFilter").value = st;
+    if (rg) document.getElementById("dateRangeFilter").value = rg;
+    if (sr) document.getElementById("sortOrder").value = sr;
+  }
 
   function showToast(msg) {
     const el = document.getElementById("toast");
@@ -773,11 +793,22 @@
   }
 
   function switchTab(tab) {
+    activeTab = tab;
+    saveViewState();
     const isInv = tab === "invoices";
     document.getElementById("invoicesTab").classList.toggle("hidden", !isInv);
     document.getElementById("analyticsTab").classList.toggle("hidden", isInv);
     document.getElementById("tabBtnInvoices").classList.toggle("active", isInv);
     document.getElementById("tabBtnAnalytics").classList.toggle("active", !isInv);
+    if (!isInv) refreshAnalyticsOnly();
+  }
+
+  async function refreshAnalyticsOnly() {
+    try {
+      const res = await api(`/api/analytics?month=${encodeURIComponent(currentMonth)}`);
+      const a = await res.json();
+      renderAnalytics(a);
+    } catch (_) {}
   }
 
   function showLock() {
@@ -789,11 +820,17 @@
   async function showApp() {
     document.getElementById("lockScreen").classList.add("hidden");
     document.getElementById("appShell").classList.remove("hidden");
-    document.getElementById("monthPicker").value = currentMonth;
+    restoreViewState();
+    switchTab(activeTab);
     await loadData(true);
     checkYearEndNotice();
-    // Quiet incremental sync in background (no second spinner)
-    syncIncremental(true);
+
+    // Quiet background incremental sync only if > 5 mins since last check
+    const lastSync = parseInt(localStorage.getItem("sn_last_sync_ms") || "0", 10);
+    if (Date.now() - lastSync > 5 * 60 * 1000) {
+      localStorage.setItem("sn_last_sync_ms", String(Date.now()));
+      syncIncremental(true);
+    }
   }
 
   document.getElementById("pinForm").addEventListener("submit", async (e) => {
@@ -837,134 +874,50 @@
     }
   }
 
-  async function loadData(pickLatestIfEmpty = false) {
+  async function loadData(includeAnalytics = false) {
+    const reqId = ++loadSeq;
+    const targetMonth = currentMonth;
+    const targetPage = currentPage;
+    saveViewState();
     setLoading(true, "Loading...");
     try {
       const search = document.getElementById("searchInput").value.trim();
       const status = document.getElementById("statusFilter").value;
-      const params = new URLSearchParams({ month: currentMonth, search, status });
+      const dateRange = document.getElementById("dateRangeFilter").value;
+      const sort = document.getElementById("sortOrder").value;
+      const params = new URLSearchParams({
+        month: targetMonth,
+        search,
+        status,
+        date_range: dateRange,
+        sort,
+        page: String(targetPage),
+        page_size: String(PAGE_SIZE),
+        include_analytics: includeAnalytics || activeTab === "analytics" ? "true" : "false",
+      });
       const res = await api(`/api/invoices?${params}`);
       const data = await res.json();
+      if (reqId !== loadSeq) return; // Ignore stale response to prevent month fluctuation
 
-      if (pickLatestIfEmpty && data.rows.length === 0 && !search && status === "all" && data.months.length > 1) {
-        const fallback = data.months.find((m) => m !== currentMonth);
-        if (fallback) {
-          currentMonth = fallback;
-          return loadData(false);
-        }
+      pageRows = data.rows || [];
+      totalRows = data.total || 0;
+      totalPages = data.total_pages || 1;
+      currentPage = data.page || 1;
+      saveViewState();
+
+      if (data.analytics) {
+        renderAnalytics(data.analytics);
+        updatePrintHeader(data.month, data.analytics);
       }
-
-      allRows = applyClientFilters(data.rows);
-      const totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
-      if (currentPage > totalPages) currentPage = totalPages;
-
-      renderMonths(data.months, data.month);
-      renderAnalytics(data.analytics);
-      renderSyncInfo(data.sync_info);
       renderTable();
-      updatePrintHeader(data.month, data.analytics);
     } finally {
-      setLoading(false);
+      if (reqId === loadSeq) setLoading(false);
     }
   }
 
-  function renderMonths(months, active) {
-    document.getElementById("monthPicker").value = active;
-  }
-
-  function renderAnalytics(a) {
-    document.getElementById("anaMonthLbl").textContent = a.month_key;
-    document.getElementById("statTotalCount").textContent = a.total_count;
-    document.getElementById("statTotalAmt").textContent = `₹${a.total_amount.toLocaleString("en-IN")}`;
-    document.getElementById("statPaidCount").textContent = a.paid_count;
-    document.getElementById("statPaidAmt").textContent = `₹${a.paid_amount.toLocaleString("en-IN")}`;
-    document.getElementById("statUnpaidCount").textContent = a.unpaid_count;
-    document.getElementById("statUnpaidAmt").textContent = `₹${a.unpaid_amount.toLocaleString("en-IN")}`;
-    document.getElementById("statPct").textContent = `${a.collection_pct}%`;
-    document.getElementById("statAmtPct").textContent = `${a.amount_pct}% of total billed`;
-
-    document.getElementById("progressLabel").textContent = `${a.paid_count} / ${a.total_count} Paid`;
-    document.getElementById("progressFill").style.width = `${a.collection_pct}%`;
-    document.getElementById("missingRateNote").textContent = a.missing_rate_count
-      ? `⚠ ${a.missing_rate_count} entry me Custom Rate set karna baaki hai.`
-      : "Saari entries me Custom Rate set hai.";
-
-    const bars = document.getElementById("trendBars");
-    bars.innerHTML = "";
-    const monthNames = ["J","F","M","A","M","J","J","A","S","O","N","D"];
-    const maxAmt = Math.max(...a.trend.map((t) => t.total_amount), 1);
-    a.trend.forEach((t, idx) => {
-      const col = document.createElement("div");
-      col.className = "trend-col";
-      const h = t.total_amount > 0 ? Math.max(4, Math.round((t.total_amount / maxAmt) * 46)) : 2;
-      const mIdx = parseInt(t.month_key.slice(5, 7), 10) - 1;
-      const lbl = monthNames[mIdx] || t.month_key.slice(5);
-      col.innerHTML = `<div class="trend-bar" style="height:${h}px;opacity:${t.total_amount > 0 ? 1 : 0.25}" title="${t.month_key}: ₹${t.total_amount} (${t.total_count} invoices)"></div><div class="trend-lbl">${lbl}</div>`;
-      bars.appendChild(col);
-    });
-  }
-
-  function renderSyncInfo(info) {}
-
-  function updatePrintHeader(month, a) {
-    document.getElementById("printMonthLabel").textContent = month;
-    document.getElementById("printSummaryLeft").textContent =
-      `Total: ${a.total_count} | Paid: ${a.paid_count} (₹${a.paid_amount}) | Unpaid: ${a.unpaid_count} (₹${a.unpaid_amount})`;
-    document.getElementById("printSummaryRight").textContent =
-      `Grand Total: ₹${a.total_amount}`;
-  }
-
-  function applyClientFilters(rows) {
-    const range = document.getElementById("dateRangeFilter").value;
-    const sort = document.getElementById("sortOrder").value;
-    let out = [...rows];
-
-    if (range === "today" || range === "week") {
-      const now = new Date();
-      const istStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-      if (range === "today") {
-        out = out.filter((r) => r.invoice_date === istStr);
-      } else {
-        const todayDt = new Date(istStr + "T00:00:00");
-        const weekAgo = new Date(todayDt.getTime() - 6 * 86400000);
-        const weekStr = weekAgo.toISOString().slice(0, 10);
-        out = out.filter((r) => r.invoice_date >= weekStr && r.invoice_date <= istStr);
-      }
-    }
-
-    if (sort === "desc") {
-      out.sort((a, b) => (b.invoice_date.localeCompare(a.invoice_date) || b.id - a.id));
-    } else {
-      out.sort((a, b) => (a.invoice_date.localeCompare(b.invoice_date) || a.id - b.id));
-    }
-    return out;
-  }
-
-  function getPageRows() {
-    if (isPrintingAll) return allRows;
-    const start = (currentPage - 1) * PAGE_SIZE;
-    return allRows.slice(start, start + PAGE_SIZE);
-  }
-
-  function renderTable() {
+  function renderRows(rowsToRender, startIdx) {
     const tbody = document.getElementById("invoiceBody");
-    const total = allRows.length;
-    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    const startIdx = isPrintingAll ? 0 : (currentPage - 1) * PAGE_SIZE;
-    const pageRows = getPageRows();
-
-    document.getElementById("pageNumLabel").textContent = `Page ${currentPage} / ${totalPages}`;
-    document.getElementById("prevPageBtn").disabled = currentPage <= 1;
-    document.getElementById("nextPageBtn").disabled = currentPage >= totalPages;
-    document.getElementById("pageInfo").textContent = total
-      ? `Showing ${startIdx + 1}–${startIdx + pageRows.length} of ${total}`
-      : "Showing 0–0 of 0";
-
-    const selectAllEl = document.getElementById("selectAllPage");
-    selectAllEl.checked = pageRows.length > 0 && pageRows.every((r) => selectedIds.has(r.id));
-    renderBulkBar();
-
-    if (!total) {
+    if (!rowsToRender.length) {
       const hasFilter = document.getElementById("searchInput").value.trim() || document.getElementById("statusFilter").value !== "all" || document.getElementById("dateRangeFilter").value !== "month";
       const emptyMsg = hasFilter
         ? `🔍 Is filter/search ke liye ${escapeHtml(currentMonth)} me koi record nahi mila.`
@@ -974,7 +927,7 @@
     }
 
     tbody.innerHTML = "";
-    pageRows.forEach((row, i) => {
+    rowsToRender.forEach((row, i) => {
       const srNo = startIdx + i + 1;
       const tr = document.createElement("tr");
       tr.className = row.is_paid ? "row-paid" : "row-unpaid";
@@ -1018,10 +971,26 @@
     });
   }
 
+  function renderTable() {
+    const startIdx = (currentPage - 1) * PAGE_SIZE;
+    document.getElementById("pageNumLabel").textContent = `Page ${currentPage} / ${totalPages}`;
+    document.getElementById("prevPageBtn").disabled = currentPage <= 1;
+    document.getElementById("nextPageBtn").disabled = currentPage >= totalPages;
+    document.getElementById("pageInfo").textContent = totalRows
+      ? `Showing ${startIdx + 1}–${startIdx + pageRows.length} of ${totalRows}`
+      : "Showing 0–0 of 0";
+
+    const selectAllEl = document.getElementById("selectAllPage");
+    selectAllEl.checked = pageRows.length > 0 && pageRows.every((r) => selectedIds.has(r.id));
+    renderBulkBar();
+    renderRows(pageRows, startIdx);
+  }
+
   function changePage(delta) {
-    const totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
-    currentPage = Math.min(totalPages, Math.max(1, currentPage + delta));
-    renderTable();
+    const next = Math.min(totalPages, Math.max(1, currentPage + delta));
+    if (next === currentPage) return;
+    currentPage = next;
+    loadData(false);
   }
 
   function toggleSelectRow(id, checked) {
@@ -1032,7 +1001,7 @@
   }
 
   function toggleSelectPage(checked) {
-    getPageRows().forEach((r) => {
+    pageRows.forEach((r) => {
       if (checked) selectedIds.add(r.id);
       else selectedIds.delete(r.id);
     });
@@ -1082,17 +1051,32 @@
       method: "POST",
       body: JSON.stringify({ ids, is_paid: isPaid }),
     });
-    loadData(false);
+    loadData(true);
   }
 
-  function printFullMonth() {
-    isPrintingAll = true;
-    renderTable();
-    setTimeout(() => {
-      window.print();
-      isPrintingAll = false;
-      renderTable();
-    }, 50);
+  async function printFullMonth() {
+    setLoading(true, "Preparing PDF...");
+    try {
+      const search = document.getElementById("searchInput").value.trim();
+      const status = document.getElementById("statusFilter").value;
+      const dateRange = document.getElementById("dateRangeFilter").value;
+      const sort = document.getElementById("sortOrder").value;
+      const params = new URLSearchParams({
+        month: currentMonth, search, status, date_range: dateRange, sort,
+        page: "1", page_size: "0", include_analytics: "true",
+      });
+      const res = await api(`/api/invoices?${params}`);
+      const data = await res.json();
+      if (data.analytics) updatePrintHeader(data.month, data.analytics);
+      renderRows(data.rows || [], 0);
+      setLoading(false);
+      setTimeout(() => {
+        window.print();
+        renderTable();
+      }, 60);
+    } catch (_) {
+      setLoading(false);
+    }
   }
 
   function escapeHtml(str) {
@@ -1107,7 +1091,7 @@
       method: "PATCH",
       body: JSON.stringify({ is_paid: isPaid }),
     });
-    loadData(false);
+    loadData(true);
   }
 
   async function saveRate(id, val, applyAll) {
@@ -1116,7 +1100,7 @@
       method: "PATCH",
       body: JSON.stringify({ custom_rate: rate, apply_to_all_months: applyAll }),
     });
-    loadData(false);
+    loadData(true);
   }
 
   async function syncIncremental(quiet = false) {
@@ -1127,9 +1111,10 @@
         body: JSON.stringify({}),
       });
       const data = await res.json();
+      localStorage.setItem("sn_last_sync_ms", String(Date.now()));
       if (data && data.inserted > 0) {
         showToast(`${data.inserted} naye records add hue`);
-        await loadData(false);
+        await loadData(true);
       } else if (!quiet) {
         showToast("Latest data ready");
       }
@@ -1150,11 +1135,6 @@
     }
   }
 
-  function exportFullYearExcel() {
-    const yr = document.getElementById("yeYearLbl").textContent || currentMonth.slice(0, 4);
-    window.location.href = `/api/export/excel?year=${encodeURIComponent(yr)}`;
-  }
-
   async function printFullYear() {
     const yr = document.getElementById("yeYearLbl").textContent || currentMonth.slice(0, 4);
     closeModal("yearEndModal");
@@ -1162,27 +1142,23 @@
     try {
       const res = await api(`/api/invoices/year?year=${encodeURIComponent(yr)}`);
       const data = await res.json();
-      const prevRows = allRows;
-      allRows = data.rows || [];
-      const paidCnt = allRows.filter((r) => r.is_paid).length;
-      const totalAmt = allRows.reduce((s, r) => s + Number(r.custom_rate || 0), 0);
-      const paidAmt = allRows.filter((r) => r.is_paid).reduce((s, r) => s + Number(r.custom_rate || 0), 0);
+      const yearRows = data.rows || [];
+      const paidCnt = yearRows.filter((r) => r.is_paid).length;
+      const totalAmt = yearRows.reduce((s, r) => s + Number(r.custom_rate || 0), 0);
+      const paidAmt = yearRows.filter((r) => r.is_paid).reduce((s, r) => s + Number(r.custom_rate || 0), 0);
       updatePrintHeader(`Full Year ${yr}`, {
-        total_count: allRows.length,
+        total_count: yearRows.length,
         paid_count: paidCnt,
-        unpaid_count: allRows.length - paidCnt,
+        unpaid_count: yearRows.length - paidCnt,
         paid_amount: paidAmt,
         unpaid_amount: totalAmt - paidAmt,
         total_amount: totalAmt,
       });
-      isPrintingAll = true;
-      renderTable();
+      renderRows(yearRows, 0);
       setLoading(false);
       setTimeout(() => {
         window.print();
-        isPrintingAll = false;
-        allRows = prevRows;
-        loadData(false);
+        renderTable();
       }, 80);
     } catch (_) {
       setLoading(false);
@@ -1197,11 +1173,47 @@
     });
     const data = await res.json();
     document.getElementById("yeMsg").textContent = `${yr} ke ${data.deleted} records clean ho gaye (User rates safe hain).`;
-    loadData(false);
+    loadData(true);
   }
 
-  function exportExcel() {
-    window.location.href = `/api/export/excel?month=${encodeURIComponent(currentMonth)}`;
+  function renderAnalytics(a) {
+    document.getElementById("anaMonthLbl").textContent = a.month_key;
+    document.getElementById("statTotalCount").textContent = a.total_count;
+    document.getElementById("statTotalAmt").textContent = `₹${a.total_amount.toLocaleString("en-IN")}`;
+    document.getElementById("statPaidCount").textContent = a.paid_count;
+    document.getElementById("statPaidAmt").textContent = `₹${a.paid_amount.toLocaleString("en-IN")}`;
+    document.getElementById("statUnpaidCount").textContent = a.unpaid_count;
+    document.getElementById("statUnpaidAmt").textContent = `₹${a.unpaid_amount.toLocaleString("en-IN")}`;
+    document.getElementById("statPct").textContent = `${a.collection_pct}%`;
+    document.getElementById("statAmtPct").textContent = `${a.amount_pct}% of total billed`;
+
+    document.getElementById("progressLabel").textContent = `${a.paid_count} / ${a.total_count} Paid`;
+    document.getElementById("progressFill").style.width = `${a.collection_pct}%`;
+    document.getElementById("missingRateNote").textContent = a.missing_rate_count
+      ? `⚠ ${a.missing_rate_count} entry me Custom Rate set karna baaki hai.`
+      : "Saari entries me Custom Rate set hai.";
+
+    const bars = document.getElementById("trendBars");
+    bars.innerHTML = "";
+    const monthNames = ["J","F","M","A","M","J","J","A","S","O","N","D"];
+    const maxAmt = Math.max(...a.trend.map((t) => t.total_amount), 1);
+    a.trend.forEach((t) => {
+      const col = document.createElement("div");
+      col.className = "trend-col";
+      const h = t.total_amount > 0 ? Math.max(4, Math.round((t.total_amount / maxAmt) * 46)) : 2;
+      const mIdx = parseInt(t.month_key.slice(5, 7), 10) - 1;
+      const lbl = monthNames[mIdx] || t.month_key.slice(5);
+      col.innerHTML = `<div class="trend-bar" style="height:${h}px;opacity:${t.total_amount > 0 ? 1 : 0.25}" title="${t.month_key}: ₹${t.total_amount} (${t.total_count} invoices)"></div><div class="trend-lbl">${lbl}</div>`;
+      bars.appendChild(col);
+    });
+  }
+
+  function updatePrintHeader(month, a) {
+    document.getElementById("printMonthLabel").textContent = month;
+    document.getElementById("printSummaryLeft").textContent =
+      `Total: ${a.total_count} | Paid: ${a.paid_count} (₹${a.paid_amount}) | Unpaid: ${a.unpaid_count} (₹${a.unpaid_amount})`;
+    document.getElementById("printSummaryRight").textContent =
+      `Grand Total: ₹${a.total_amount}`;
   }
 
   function openSettingsModal() {
@@ -1258,15 +1270,15 @@
       currentMonth = e.target.value;
       currentPage = 1;
       selectedIds.clear();
-      await loadData(false);
-      if (allRows.length === 0 && !document.getElementById("searchInput").value.trim() && document.getElementById("statusFilter").value === "all") {
+      await loadData(true);
+      if (totalRows === 0 && !document.getElementById("searchInput").value.trim() && document.getElementById("statusFilter").value === "all" && document.getElementById("dateRangeFilter").value === "month") {
         setLoading(true, `Fetching ${currentMonth}...`);
         try {
           const res = await api("/api/invoices/sync", { method: "POST", body: JSON.stringify({ month: currentMonth }) });
           const d = await res.json();
           if (d && d.inserted > 0) {
             showToast(`${currentMonth}: ${d.inserted} records loaded`);
-            await loadData(false);
+            await loadData(true);
           }
         } catch (_) {
         } finally {
@@ -1275,7 +1287,11 @@
       }
     }
   });
-  document.getElementById("searchInput").addEventListener("input", () => { currentPage = 1; loadData(false); });
+  let searchTimer = null;
+  document.getElementById("searchInput").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { currentPage = 1; loadData(false); }, 250);
+  });
   document.getElementById("statusFilter").addEventListener("change", () => { currentPage = 1; loadData(false); });
   document.getElementById("dateRangeFilter").addEventListener("change", () => { currentPage = 1; loadData(false); });
   document.getElementById("sortOrder").addEventListener("change", () => { currentPage = 1; loadData(false); });
