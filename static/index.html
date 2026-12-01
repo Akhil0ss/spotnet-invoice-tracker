@@ -395,9 +395,8 @@
       .topbar { padding: 9px 10px; gap: 8px; margin-bottom: 8px; }
       .brand-group { width: 100%; justify-content: space-between; }
       .brand h1 { font-size: 16px; }
-      .actions { width: 100%; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-      .actions::-webkit-scrollbar { display: none; }
-      .actions .btn { flex: 0 0 auto; padding: 6px 10px; font-size: 11px; text-align: center; }
+      .actions { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+      .actions .btn { padding: 6px 4px; font-size: 11px; text-align: center; }
       .th-full { display: none; }
       .th-short { display: inline; }
       .filters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; padding: 7px; margin-bottom: 8px; }
