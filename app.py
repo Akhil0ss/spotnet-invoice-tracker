@@ -369,11 +369,9 @@ def add_manual_invoice(body: ManualInvoiceRequest) -> dict[str, Any]:
         ]
     )
     if inserted and body.custom_rate is not None:
-        rows = db.get_monthly_invoices(body.invoice_date[:7], search=body.username)
-        for r in rows:
-            if r["jaze_invoice_id"] == inv_id:
-                db.update_custom_rate(r["id"], body.custom_rate, apply_to_all_months=False)
-                break
+        inv_pk = db.get_invoice_id_by_jaze_id(inv_id)
+        if inv_pk is not None:
+            db.update_custom_rate(inv_pk, body.custom_rate, apply_to_all_months=False)
     return {"ok": True, "inserted": inserted, "skipped": skipped}
 
 
@@ -486,7 +484,7 @@ def export_excel(month: str = "", year: str = "") -> Response:
     ws = wb.active
     ws.title = f"Invoices_{label}"
 
-    headers = ["Sr. No.", "Username", "Invoice / RC Date", "Rate / Price (INR)", "Status"]
+    headers = ["Sr. No.", "Bill No.", "Username", "Invoice / RC Date", "Rate / Price (INR)", "Status"]
     ws.append(headers)
 
     header_fill = PatternFill(start_color="EA580C", end_color="EA580C", fill_type="solid")
@@ -507,6 +505,7 @@ def export_excel(month: str = "", year: str = "") -> Response:
         ws.append(
             [
                 idx,
+                str(row.get("bill_no") or ""),
                 str(row["username"]),
                 str(row["invoice_date"]),
                 float(row["custom_rate"]) if row["custom_rate"] is not None else "",
@@ -516,14 +515,15 @@ def export_excel(month: str = "", year: str = "") -> Response:
         excel_row = idx + 1
         row_fill = paid_fill if is_paid else unpaid_fill
         status_font = paid_font if is_paid else unpaid_font
-        for c in range(1, 6):
+        for c in range(1, 7):
             cell = ws.cell(row=excel_row, column=c)
             cell.fill = row_fill
-            if c == 5:
+            if c == 6:
                 cell.font = status_font
 
     ws.append([])
     ws.append([
+        "",
         "",
         "Total",
         int(total_cnt),

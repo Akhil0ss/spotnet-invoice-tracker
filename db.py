@@ -104,6 +104,66 @@ def ensure_init() -> None:
         init_db()
 
 
+def format_bill_no(invoice_date: str, seq: int) -> str:
+    """Format monthly sequential bill number as SPOT-DDMMNUMBER (e.g., SPOT-0111001)."""
+    parts = str(invoice_date or "")[:10].split("-")
+    dd = parts[2].zfill(2) if len(parts) == 3 and parts[2].isdigit() else "01"
+    mm = parts[1].zfill(2) if len(parts) == 3 and parts[1].isdigit() else "01"
+    return f"SPOT-{dd}{mm}{seq:03d}"
+
+
+def _extract_bill_seq(bill_no: str | None) -> int:
+    s = str(bill_no or "").strip()
+    if len(s) >= 10 and s.startswith("SPOT-") and s[9:].isdigit():
+        return int(s[9:])
+    return 0
+
+
+def _ensure_bill_no_column(db: _DBWrapper) -> None:
+    if db._pg:
+        db.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS bill_no TEXT")
+    else:
+        cols = db.fetchall("PRAGMA table_info(invoices)")
+        if not any(c["name"] == "bill_no" for c in cols):
+            db.execute("ALTER TABLE invoices ADD COLUMN bill_no TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_invoices_bill_no ON invoices(bill_no)")
+
+
+def _backfill_missing_bill_numbers(db: _DBWrapper) -> None:
+    missing_months = db.fetchall(
+        "SELECT DISTINCT month_key FROM invoices "
+        "WHERE bill_no IS NULL OR bill_no = '' OR bill_no NOT LIKE 'SPOT-%'"
+    )
+    if not missing_months:
+        return
+
+    updates: list[tuple[str, int]] = []
+    for m_row in missing_months:
+        mk = m_row["month_key"]
+        existing_rows = db.fetchall(
+            "SELECT bill_no FROM invoices WHERE month_key = ? AND bill_no LIKE 'SPOT-%'",
+            (mk,),
+        )
+        seq = max((_extract_bill_seq(r["bill_no"]) for r in existing_rows), default=0)
+        pending_rows = db.fetchall(
+            "SELECT id, invoice_date FROM invoices "
+            "WHERE month_key = ? AND (bill_no IS NULL OR bill_no = '' OR bill_no NOT LIKE 'SPOT-%') "
+            "ORDER BY invoice_date ASC, id ASC",
+            (mk,),
+        )
+        for r in pending_rows:
+            seq += 1
+            updates.append((format_bill_no(r["invoice_date"], seq), int(r["id"])))
+
+    if updates:
+        sql = db._sql("UPDATE invoices SET bill_no = ? WHERE id = ?")
+        if db._pg:
+            with db._conn.cursor() as cur:
+                cur.executemany(sql, updates)
+        else:
+            db._conn.executemany(sql, updates)
+
+
 def init_db() -> None:
     global _DB_INITIALIZED
     pk_col = "SERIAL PRIMARY KEY" if is_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
@@ -113,6 +173,7 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS invoices (
                 id {pk_col},
                 jaze_invoice_id TEXT NOT NULL UNIQUE,
+                bill_no TEXT,
                 username TEXT NOT NULL,
                 invoice_date TEXT NOT NULL,
                 month_key TEXT NOT NULL,
@@ -123,8 +184,10 @@ def init_db() -> None:
             )
             """
         )
+        _ensure_bill_no_column(db)
         db.execute("CREATE INDEX IF NOT EXISTS idx_invoices_month_date ON invoices(month_key, invoice_date, id)")
         db.execute("CREATE INDEX IF NOT EXISTS idx_invoices_username ON invoices(username)")
+        _backfill_missing_bill_numbers(db)
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS user_rates (
@@ -227,28 +290,47 @@ def upsert_invoices(items: list[dict[str, Any]]) -> tuple[int, int]:
         if not to_insert:
             return 0, skipped
 
+        to_insert.sort(key=lambda n: (n["invoice_date"], n["jaze_invoice_id"]))
+        month_keys = sorted({n["month_key"] for n in to_insert})
+        mk_placeholders = ",".join("?" for _ in month_keys)
+        bill_rows = db.fetchall(
+            f"SELECT month_key, bill_no FROM invoices WHERE month_key IN ({mk_placeholders}) AND bill_no LIKE 'SPOT-%'",
+            month_keys,
+        )
+        month_seq: dict[str, int] = {mk: 0 for mk in month_keys}
+        for br in bill_rows:
+            mk = br["month_key"]
+            seq_val = _extract_bill_seq(br["bill_no"])
+            if seq_val > month_seq.get(mk, 0):
+                month_seq[mk] = seq_val
+
         rate_rows = db.fetchall("SELECT username, custom_rate FROM user_rates")
         rate_map = {r["username"]: float(r["custom_rate"]) for r in rate_rows}
 
-        values = [
-            (
-                n["jaze_invoice_id"],
-                n["username"],
-                n["invoice_date"],
-                n["month_key"],
-                rate_map.get(n["username"], default_rate),
-                "{}",
-                now_str,
+        values = []
+        for n in to_insert:
+            mk = n["month_key"]
+            month_seq[mk] = month_seq.get(mk, 0) + 1
+            bill_no = format_bill_no(n["invoice_date"], month_seq[mk])
+            values.append(
+                (
+                    n["jaze_invoice_id"],
+                    bill_no,
+                    n["username"],
+                    n["invoice_date"],
+                    mk,
+                    rate_map.get(n["username"], default_rate),
+                    "{}",
+                    now_str,
+                )
             )
-            for n in to_insert
-        ]
 
         insert_sql = db._sql(
             """
             INSERT INTO invoices (
-                jaze_invoice_id, username, invoice_date, month_key,
+                jaze_invoice_id, bill_no, username, invoice_date, month_key,
                 custom_rate, is_paid, raw_json, created_at
-            ) VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
             ON CONFLICT(jaze_invoice_id) DO NOTHING
             """
         )
@@ -335,7 +417,7 @@ def _build_where(
     params: list[Any] = [month_key]
 
     if search.strip():
-        clauses.append("(LOWER(i.username) LIKE LOWER(?) OR LOWER(i.jaze_invoice_id) LIKE LOWER(?))")
+        clauses.append("(LOWER(i.username) LIKE LOWER(?) OR LOWER(COALESCE(i.bill_no, '')) LIKE LOWER(?))")
         like = f"%{search.strip()}%"
         params.extend([like, like])
 
@@ -378,7 +460,7 @@ def get_invoices_page(
         total = int(cnt_row["cnt"]) if cnt_row else 0
 
         select_cols = (
-            "i.id, i.jaze_invoice_id, i.username, i.invoice_date, i.month_key, "
+            "i.id, COALESCE(i.bill_no, '') AS bill_no, i.username, i.invoice_date, i.month_key, "
             "i.custom_rate, i.is_paid, "
             "COALESCE(cp.bill_name, '') AS bill_name, "
             "COALESCE(cp.bill_address, '') AS bill_address, "
@@ -452,11 +534,20 @@ def get_monthly_invoices(
     where_sql, params = _build_where(month_key, search, status, "month")
     with get_conn() as db:
         return db.fetchall(
-            "SELECT i.id, i.jaze_invoice_id, i.username, i.invoice_date, i.month_key, "
+            "SELECT i.id, COALESCE(i.bill_no, '') AS bill_no, i.username, i.invoice_date, i.month_key, "
             "i.custom_rate, i.is_paid, i.created_at "
             f"FROM invoices i WHERE {where_sql} ORDER BY i.invoice_date ASC, i.id ASC",
             params,
         )
+
+
+def get_invoice_id_by_jaze_id(jaze_invoice_id: str) -> int | None:
+    ensure_init()
+    with get_conn() as db:
+        row = db.fetchone(
+            "SELECT id FROM invoices WHERE jaze_invoice_id = ?", (jaze_invoice_id,)
+        )
+        return int(row["id"]) if row else None
 
 
 def get_latest_invoice_date() -> str | None:
@@ -470,7 +561,7 @@ def get_year_invoices(year: str) -> list[dict[str, Any]]:
     ensure_init()
     with get_conn() as db:
         return db.fetchall(
-            "SELECT id, jaze_invoice_id, username, invoice_date, month_key, custom_rate, is_paid "
+            "SELECT id, COALESCE(bill_no, '') AS bill_no, username, invoice_date, month_key, custom_rate, is_paid "
             "FROM invoices WHERE month_key LIKE ? ORDER BY invoice_date ASC, id ASC",
             (f"{year}-%",),
         )
@@ -557,7 +648,7 @@ def get_invoice_by_id(invoice_id: int) -> dict[str, Any] | None:
     ensure_init()
     with get_conn() as db:
         return db.fetchone(
-            "SELECT id, jaze_invoice_id, username, invoice_date, month_key, custom_rate, is_paid "
+            "SELECT id, COALESCE(bill_no, '') AS bill_no, username, invoice_date, month_key, custom_rate, is_paid "
             "FROM invoices WHERE id = ?",
             (invoice_id,),
         )
