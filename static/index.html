@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/static/spotnet-logo.jpg" />
   <title>SpotNet Services — Monthly Invoices</title>
   <style>
     :root {
@@ -448,11 +449,12 @@
       table { width: 100%; table-layout: auto; font-size: 11px; }
       th, td { padding: 5px 4px; font-size: 11px; }
       th { font-size: 10px; letter-spacing: 0.02em; }
-      th:nth-child(1), td:nth-child(1) { width: 1%; padding: 5px 3px; text-align: center; }
-      th:nth-child(2), td:nth-child(2) { width: 1%; padding: 5px 4px; text-align: center; }
-      th:nth-child(3), td:nth-child(3) { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
-      th:nth-child(4), td:nth-child(4) { font-size: 10px; text-align: center; }
+      th:nth-child(1), td:nth-child(1) { width: 1%; padding: 5px 2px; text-align: center; }
+      th:nth-child(2), td:nth-child(2) { width: 1%; padding: 5px 3px; text-align: center; }
+      th:nth-child(3), td:nth-child(3) { max-width: 76px; overflow: hidden; text-overflow: ellipsis; }
+      th:nth-child(4), td:nth-child(4) { font-size: 9.5px; text-align: center; }
       th:nth-child(6), td:nth-child(6) { text-align: center; overflow: visible; position: relative; }
+      th:nth-child(7), td:nth-child(7) { width: 1%; padding: 4px 2px; text-align: center; }
       .confirm-inline {
         position: absolute;
         right: 2px;
@@ -523,7 +525,7 @@
       th:nth-child(4), td:nth-child(4) { width: 22%; }
       th:nth-child(5), td:nth-child(5) { width: 18%; }
       th:nth-child(6), td:nth-child(6) { width: 16%; text-align: center; }
-      .col-select, .paid-check, .rate-apply-btn { display: none !important; }
+      .col-select, .col-bill, .paid-check, .rate-apply-btn { display: none !important; }
       .rate-cell { display: inline !important; }
       .rate-input { border: none !important; background: transparent !important; color: #000 !important; padding: 0 !important; width: 48px !important; font-size: 8.5pt !important; }
       .badge { border: none !important; background: transparent !important; padding: 0 !important; font-size: 8.5pt !important; font-weight: 700 !important; }
@@ -531,6 +533,89 @@
       tr.row-unpaid td { background: #fef2f2 !important; }
       tr.row-paid .badge-paid { color: #15803d !important; }
       tr.row-unpaid .badge-unpaid { color: #dc2626 !important; }
+      body.printing-bill #appShell { display: none !important; }
+      body.printing-bill #billModal {
+        display: block !important;
+        position: static !important;
+        background: #fff !important;
+        padding: 0 !important;
+      }
+      body.printing-bill #billModal .modal {
+        border: none !important;
+        box-shadow: none !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+      }
+      body.printing-bill .bill-controls { display: none !important; }
+    }
+
+    /* SpotNet Bill Invoice Sheet (matching Bill_3_Oct-Nov.pdf) */
+    .bill-sheet {
+      background: #fff;
+      color: #000;
+      border: 1.5px solid #111;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 12px;
+      line-height: 1.35;
+      max-width: 440px;
+      margin: 0 auto;
+    }
+    .bill-top {
+      display: grid;
+      grid-template-columns: 62px 1fr;
+      align-items: center;
+      padding: 8px 10px;
+      text-align: center;
+    }
+    .bill-title { font-weight: 700; font-size: 14px; }
+    .bill-co { font-size: 15px; letter-spacing: 0.3px; margin-top: 1px; }
+    .bill-sub { font-size: 11px; margin-top: 2px; }
+    .bill-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 10px;
+      border-top: 1.5px solid #111;
+      border-bottom: 1.5px solid #111;
+      font-weight: 700;
+    }
+    .bill-party {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      border-bottom: 1.5px solid #111;
+    }
+    .bill-party > div { padding: 7px 9px; font-size: 11.5px; }
+    .bill-party > div:first-child { border-right: 1px solid #111; }
+    .bill-items { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .bill-items th, .bill-items td {
+      border-bottom: 1px solid #111;
+      border-right: 1px solid #111;
+      padding: 5px 8px;
+      background: #fff !important;
+      color: #000 !important;
+      white-space: normal !important;
+      text-transform: none !important;
+      letter-spacing: 0 !important;
+    }
+    .bill-items th:last-child, .bill-items td:last-child { border-right: none; text-align: right; }
+    .bill-items th:nth-child(2), .bill-items td:nth-child(2) { text-align: center; width: 64px; }
+    .bill-items th { font-weight: 600; text-align: center; }
+    .bill-footer {
+      text-align: center;
+      padding: 10px 10px 8px;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .analytics-lower-note {
+      text-align: center;
+      margin-top: 10px;
+      padding: 8px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
     }
   </style>
 </head>
@@ -624,6 +709,7 @@
               <th><span class="th-full">Invoice / RC Date</span><span class="th-short">Date</span></th>
               <th><span class="th-full">Rate / Price (₹)</span><span class="th-short">Rate (₹)</span></th>
               <th><span class="th-full">Paid / Unpaid</span><span class="th-short">Status</span></th>
+              <th class="col-bill" style="text-align:center;">Bill</th>
             </tr>
           </thead>
           <tbody id="invoiceBody"></tbody>
@@ -672,13 +758,13 @@
             <span id="progressLabel">0 / 0 Paid</span>
           </div>
           <div class="progress-track"><div id="progressFill" class="progress-fill" style="width:0%"></div></div>
-          <div style="font-size:12px;color:var(--muted);" id="missingRateNote"></div>
         </div>
         <div class="panel">
           <div style="font-size:13px;">Recent Months Revenue (₹)</div>
           <div id="trendBars" class="trend-bars"></div>
         </div>
       </div>
+      <div class="analytics-lower-note" id="missingRateNote"></div>
     </div>
   </div>
 
@@ -687,8 +773,12 @@
     <div class="modal">
       <h2>⚙ Settings</h2>
       <div class="field">
-        <label>Change App PIN</label>
+        <label>New PIN</label>
         <input id="newPinInput" class="input" type="password" inputmode="text" placeholder="Naya PIN daalein" />
+      </div>
+      <div class="field">
+        <label>Confirm New PIN</label>
+        <input id="confirmPinInput" class="input" type="password" inputmode="text" placeholder="Dobara wahi PIN daalein" />
       </div>
       <div id="settingsMsg" style="font-size:12px;color:var(--orange-dark);min-height:18px;"></div>
       <div class="modal-actions">
@@ -718,6 +808,48 @@
         <button class="btn btn-primary" onclick="saveManualInvoice()">Add</button>
         <button class="btn" onclick="closeModal('manualModal')">Cancel</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Bill Options & Preview Modal -->
+  <div id="billModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:500px;max-height:92vh;overflow-y:auto;">
+      <div class="bill-controls">
+        <h2 style="margin-bottom:10px;">🧾 Customer Bill — <span id="billUserLbl"></span></h2>
+        <div id="billOptionsStep">
+          <div class="field">
+            <label>GST Option chunein:</label>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-primary" style="flex:1;" onclick="openBillPreview(true)">With GST (18%)</button>
+              <button type="button" class="btn" style="flex:1;" onclick="openBillPreview(false)">Without GST</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
+            <div class="field">
+              <label>Prev Balance (₹)</label>
+              <input id="billPrevBal" class="input" type="number" step="1" value="0" />
+            </div>
+            <div class="field">
+              <label>GST Mode (With GST par)</label>
+              <select id="billGstMode" class="select" style="width:100%;">
+                <option value="extra">+18% Extra</option>
+                <option value="included">Included in Rate</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn" onclick="closeBillModal()">Cancel</button>
+          </div>
+        </div>
+        <div id="billPreviewActions" class="hidden" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+          <button class="btn btn-sm" onclick="backToBillOptions()">← Change GST</button>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-primary btn-sm" onclick="printSingleBill()">🖨 Print / Save PDF</button>
+            <button class="btn btn-sm" onclick="closeBillModal()">Close</button>
+          </div>
+        </div>
+      </div>
+      <div id="billSheetWrap" class="hidden"></div>
     </div>
   </div>
 
@@ -922,7 +1054,7 @@
       const emptyMsg = hasFilter
         ? `🔍 Is filter/search ke liye ${escapeHtml(currentMonth)} me koi record nahi mila.`
         : `📭 ${escapeHtml(currentMonth)} me abhi tak koi invoice generate nahi hua hai.`;
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px 12px;white-space:normal;font-weight:600;">${emptyMsg}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px 12px;white-space:normal;font-weight:600;">${emptyMsg}</td></tr>`;
       return;
     }
 
@@ -966,6 +1098,7 @@
           </span>
         </td>
         <td><span class="paid-cell">${paidHtml}</span></td>
+        <td class="col-bill" style="text-align:center;"><button class="btn btn-sm" title="Customer Bill PDF" onclick="openBillOptions(${row.id}, '${escapeHtml(row.username)}')">🧾</button></td>
       `;
       tbody.appendChild(tr);
     });
@@ -1216,8 +1349,154 @@
       `Grand Total: ₹${a.total_amount}`;
   }
 
+  let currentBillInvoice = null;
+
+  function openBillOptions(invoiceId, username) {
+    const row = pageRows.find((r) => r.id === invoiceId);
+    if (!row) return;
+    currentBillInvoice = row;
+    document.getElementById("billUserLbl").textContent = username;
+    document.getElementById("billOptionsStep").classList.remove("hidden");
+    document.getElementById("billPreviewActions").classList.add("hidden");
+    document.getElementById("billPreviewActions").style.display = "none";
+    document.getElementById("billSheetWrap").classList.add("hidden");
+    document.getElementById("billModal").classList.remove("hidden");
+  }
+
+  function backToBillOptions() {
+    document.getElementById("billOptionsStep").classList.remove("hidden");
+    document.getElementById("billPreviewActions").classList.add("hidden");
+    document.getElementById("billPreviewActions").style.display = "none";
+    document.getElementById("billSheetWrap").classList.add("hidden");
+  }
+
+  function closeBillModal() {
+    document.body.classList.remove("printing-bill");
+    closeModal("billModal");
+  }
+
+  function fmtBillDate(isoDate) {
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const d = new Date(isoDate + "T00:00:00");
+    if (isNaN(d.getTime())) return isoDate;
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${dd}-${months[d.getMonth()]}-${String(d.getFullYear()).slice(2)}`;
+  }
+
+  function addBillDays(isoDate, days) {
+    const d = new Date(isoDate + "T00:00:00");
+    d.setDate(d.getDate() + days);
+    return fmtBillDate(d.toISOString().slice(0, 10));
+  }
+
+  function fmtINR(n) {
+    return "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  }
+
+  function openBillPreview(withGst) {
+    if (!currentBillInvoice) return;
+    const inv = currentBillInvoice;
+    const rawRate = Number(inv.custom_rate || 0);
+    const prevBal = Number(document.getElementById("billPrevBal").value || 0);
+    const gstMode = document.getElementById("billGstMode").value;
+
+    let baseAmt = rawRate;
+    let cgst = 0;
+    let sgst = 0;
+    let subTotal = rawRate;
+    if (withGst) {
+      if (gstMode === "included") {
+        baseAmt = +(rawRate / 1.18).toFixed(2);
+        cgst = +((rawRate - baseAmt) / 2).toFixed(2);
+        sgst = +(rawRate - baseAmt - cgst).toFixed(2);
+        subTotal = rawRate;
+      } else {
+        cgst = +(rawRate * 0.09).toFixed(2);
+        sgst = +(rawRate * 0.09).toFixed(2);
+        subTotal = +(rawRate + cgst + sgst).toFixed(2);
+      }
+    }
+    const grandTotal = +(subTotal + prevBal).toFixed(2);
+    const billDateFmt = fmtBillDate(inv.invoice_date);
+    const endDateFmt = addBillDays(inv.invoice_date, 29);
+    const custName = escapeHtml(inv.username.toUpperCase());
+    const gstLine = withGst ? `<div class="bill-sub">GSTIN : 09AXIPT3509Q1ZM</div>` : "";
+    const gstRows = withGst ? `
+      <tr><td>CGST (9%)</td><td></td><td>${fmtINR(cgst)}</td></tr>
+      <tr><td>SGST (9%)</td><td></td><td>${fmtINR(sgst)}</td></tr>
+    ` : "";
+
+    document.getElementById("billSheetWrap").innerHTML = `
+      <div class="bill-sheet">
+        <div class="bill-top">
+          <div><img src="/static/spotnet-logo.jpg" alt="SpotNet Services" style="width:54px;height:54px;object-fit:contain;border-radius:50%;" /></div>
+          <div>
+            <div class="bill-title">Bill Invoice</div>
+            <div class="bill-co">SPOTNET SERVICES</div>
+            <div class="bill-sub">Mobile No : 9140225588</div>
+            <div class="bill-sub">Ward No. 11, Indira Nagar, Domariyaganj, Uttar Pradesh 272189</div>
+            ${gstLine}
+          </div>
+        </div>
+        <div class="bill-bar">
+          <span style="font-size:15px;">INVOICE</span>
+          <span style="font-size:12px;">${billDateFmt}</span>
+        </div>
+        <div class="bill-party">
+          <div>
+            <strong>To,<br>${custName}</strong>
+            <div>Username : ${escapeHtml(inv.username)}</div>
+          </div>
+          <div>
+            <div>B.No.: ${escapeHtml(inv.jaze_invoice_id)}</div>
+            <div style="margin-top:4px;">Date : ${billDateFmt} to ${endDateFmt}</div>
+          </div>
+        </div>
+        <table class="bill-items">
+          <thead>
+            <tr><th>Details</th><th>Quantity</th><th>Amount</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="padding-bottom:24px;">&#8853; Internet Bill ${baseAmt.toFixed(2)}</td>
+              <td style="padding-bottom:24px;">1</td>
+              <td style="padding-bottom:24px;">${fmtINR(baseAmt)}</td>
+            </tr>
+            ${gstRows}
+            <tr><td><strong>Total</strong></td><td></td><td>${fmtINR(subTotal)}</td></tr>
+            <tr><td>Prev Balance</td><td></td><td>${fmtINR(prevBal)}</td></tr>
+            <tr><td><strong>Total Amount</strong></td><td></td><td><strong>${fmtINR(grandTotal)}</strong></td></tr>
+          </tbody>
+        </table>
+        <div class="bill-footer">
+          <div>SPOTNET SERVICES</div>
+          <div>Ac Number - 39968535449</div>
+          <div>IFSC - SBIN0005956</div>
+          <div>State Bank of India, Domariyaganj</div>
+          <div style="margin:8px 0;">UPI - 9120909501</div>
+          <div>This is a computer generated bill it does not require any signature/stamp</div>
+          <div style="margin-top:8px;">Sent on : ${billDateFmt}</div>
+        </div>
+      </div>
+    `;
+    document.getElementById("billOptionsStep").classList.add("hidden");
+    document.getElementById("billPreviewActions").classList.remove("hidden");
+    document.getElementById("billPreviewActions").style.display = "flex";
+    document.getElementById("billSheetWrap").classList.remove("hidden");
+  }
+
+  function printSingleBill() {
+    document.body.classList.add("printing-bill");
+    setTimeout(() => {
+      window.print();
+      document.body.classList.remove("printing-bill");
+    }, 60);
+  }
+
   function openSettingsModal() {
     document.getElementById("settingsMsg").textContent = "";
+    document.getElementById("newPinInput").value = "";
+    document.getElementById("confirmPinInput").value = "";
     document.getElementById("settingsModal").classList.remove("hidden");
   }
   function openManualModal() {
@@ -1228,8 +1507,13 @@
 
   async function saveSettings() {
     const newPin = document.getElementById("newPinInput").value.trim();
+    const confirmPin = document.getElementById("confirmPinInput").value.trim();
     if (!newPin) {
       document.getElementById("settingsMsg").textContent = "Naya PIN daalein.";
+      return;
+    }
+    if (newPin !== confirmPin) {
+      document.getElementById("settingsMsg").textContent = "Dono PIN match nahi kar rahe!";
       return;
     }
     const res = await api("/api/settings/env", {
@@ -1243,7 +1527,10 @@
     });
     const data = await res.json().catch(() => ({}));
     document.getElementById("settingsMsg").textContent = data.message || (res.ok ? "PIN updated!" : "Could not update PIN.");
-    if (res.ok && data.ok) document.getElementById("newPinInput").value = "";
+    if (res.ok && data.ok) {
+      document.getElementById("newPinInput").value = "";
+      document.getElementById("confirmPinInput").value = "";
+    }
   }
 
   async function saveManualInvoice() {

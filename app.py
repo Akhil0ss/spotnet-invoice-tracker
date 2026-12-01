@@ -347,6 +347,15 @@ def bulk_paid(body: BulkPaidRequest) -> dict[str, Any]:
     return {"ok": True, "updated": count}
 
 
+@app.get("/api/invoices/{invoice_id}/bill-data", dependencies=[Depends(require_auth)])
+async def get_bill_data(invoice_id: int) -> dict[str, Any]:
+    inv = db.get_invoice_by_id(invoice_id)
+    if not inv:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    customer = await jaze_client.get_customer_details(inv["username"])
+    return {"invoice": inv, "customer": customer}
+
+
 @app.delete("/api/invoices/{invoice_id}", dependencies=[Depends(require_auth)])
 def remove_invoice(invoice_id: int) -> dict[str, Any]:
     if not db.delete_invoice(invoice_id):

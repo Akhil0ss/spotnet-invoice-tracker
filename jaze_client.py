@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,57 @@ DEFAULT_CANDIDATE_ENDPOINTS = [
     "/api/v1/get_invoices",
     "/api/v1/invoices",
 ]
+
+_USER_DETAILS_CACHE: dict[str, dict[str, str]] = {}
+_USER_DETAILS_CACHE_TS: float = 0.0
+
+
+async def get_customer_details(username: str) -> dict[str, str]:
+    """Fetch subscriber full name, phone, and address from Jaze /api/v1/get_users (cached 10m)."""
+    global _USER_DETAILS_CACHE, _USER_DETAILS_CACHE_TS
+    uname = username.strip()
+    if _USER_DETAILS_CACHE and (time.time() - _USER_DETAILS_CACHE_TS) < 600:
+        if uname in _USER_DETAILS_CACHE:
+            return _USER_DETAILS_CACHE[uname]
+
+    cfg = load_jaze_config()
+    if not cfg["api_token"] or not cfg["api_key"]:
+        return {}
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            resp = await client.get(
+                f"{cfg['base_url']}/api/v1/get_users",
+                auth=(cfg["api_token"], cfg["api_key"]),
+            )
+            if resp.status_code == 200:
+                new_cache: dict[str, dict[str, str]] = {}
+                for u in _extract_records(resp.json()):
+                    u_name = str(u.get("username") or "").strip()
+                    if not u_name:
+                        continue
+                    full_name = " ".join(
+                        p for p in [str(u.get("name") or "").strip(), str(u.get("last_name") or "").strip()] if p
+                    )
+                    addr_parts = [
+                        str(u.get("address_line1") or u.get("address") or "").strip(),
+                        str(u.get("address_city") or "").strip(),
+                        str(u.get("address_state") or "").strip(),
+                        str(u.get("address_pin") or "").strip(),
+                    ]
+                    address = ", ".join(p for p in addr_parts if p)
+                    new_cache[u_name] = {
+                        "name": full_name or u_name,
+                        "phone": str(u.get("phone") or "").strip(),
+                        "address": address,
+                    }
+                if new_cache:
+                    _USER_DETAILS_CACHE = new_cache
+                    _USER_DETAILS_CACHE_TS = time.time()
+    except (httpx.HTTPError, ValueError):
+        pass
+
+    return _USER_DETAILS_CACHE.get(uname, {})
 
 
 def load_jaze_config() -> dict[str, str]:

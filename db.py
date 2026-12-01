@@ -500,6 +500,16 @@ def get_analytics(month_key: str) -> dict[str, Any]:
         return _get_analytics_with(db, month_key)
 
 
+def get_invoice_by_id(invoice_id: int) -> dict[str, Any] | None:
+    ensure_init()
+    with get_conn() as db:
+        return db.fetchone(
+            "SELECT id, jaze_invoice_id, username, invoice_date, month_key, custom_rate, is_paid "
+            "FROM invoices WHERE id = ?",
+            (invoice_id,),
+        )
+
+
 def delete_invoice(invoice_id: int) -> bool:
     ensure_init()
     with get_conn() as db:
