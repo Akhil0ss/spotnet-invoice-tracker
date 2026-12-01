@@ -1261,8 +1261,9 @@
     });
     closeModal("manualModal");
     currentMonth = invoice_date.slice(0, 7);
+    document.getElementById("monthPicker").value = currentMonth;
     currentPage = 1;
-    loadData(false);
+    loadData(true);
   }
 
   document.getElementById("monthPicker").addEventListener("change", async (e) => {

@@ -320,7 +320,7 @@ def _build_where(
     params: list[Any] = [month_key]
 
     if search.strip():
-        clauses.append("(username LIKE ? OR jaze_invoice_id LIKE ?)")
+        clauses.append("(LOWER(username) LIKE LOWER(?) OR LOWER(jaze_invoice_id) LIKE LOWER(?))")
         like = f"%{search.strip()}%"
         params.extend([like, like])
 
