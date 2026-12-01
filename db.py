@@ -1,53 +1,114 @@
-"""SQLite persistence for Jaze monthly invoices, analytics, and sticky per-user custom rates."""
+"""Dual-mode persistence (local SQLite or Supabase/PostgreSQL via DATABASE_URL)."""
 
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
+from dotenv import load_dotenv
+
 IST = ZoneInfo("Asia/Kolkata")
-DB_PATH = Path(__file__).resolve().parent / "invoices.db"
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+DB_PATH = BASE_DIR / "invoices.db"
 
 
-def get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+def _database_url() -> str:
+    return (os.getenv("DATABASE_URL") or "").strip()
+
+
+def is_postgres() -> bool:
+    url = _database_url().lower()
+    return url.startswith("postgres://") or url.startswith("postgresql://")
+
+
+class _DBWrapper:
+    """Uniform execute/fetchall/fetchone wrapper across SQLite (?) and Postgres (%s)."""
+
+    def __init__(self, conn: Any, pg: bool) -> None:
+        self._conn = conn
+        self._pg = pg
+
+    def _sql(self, query: str) -> str:
+        return query.replace("?", "%s") if self._pg else query
+
+    def execute(self, query: str, params: tuple[Any, ...] | list[Any] = ()) -> Any:
+        q = self._sql(query)
+        if self._pg:
+            cur = self._conn.cursor()
+            cur.execute(q, tuple(params))
+            return cur
+        return self._conn.execute(q, tuple(params))
+
+    def fetchone(self, query: str, params: tuple[Any, ...] | list[Any] = ()) -> dict[str, Any] | None:
+        cur = self.execute(query, params)
+        row = cur.fetchone()
+        return dict(row) if row is not None else None
+
+    def fetchall(self, query: str, params: tuple[Any, ...] | list[Any] = ()) -> list[dict[str, Any]]:
+        cur = self.execute(query, params)
+        return [dict(r) for r in cur.fetchall()]
+
+
+@contextmanager
+def get_conn() -> Iterator[_DBWrapper]:
+    if is_postgres():
+        import psycopg
+        from psycopg.rows import dict_row
+
+        with psycopg.connect(_database_url(), row_factory=dict_row) as conn:
+            yield _DBWrapper(conn, pg=True)
+    else:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        try:
+            yield _DBWrapper(conn, pg=False)
+            conn.commit()
+        finally:
+            conn.close()
 
 
 def init_db() -> None:
-    with get_conn() as conn:
-        conn.executescript(
-            """
+    pk_col = "SERIAL PRIMARY KEY" if is_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    with get_conn() as db:
+        db.execute(
+            f"""
             CREATE TABLE IF NOT EXISTS invoices (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 jaze_invoice_id TEXT NOT NULL UNIQUE,
                 username TEXT NOT NULL,
                 invoice_date TEXT NOT NULL,
                 month_key TEXT NOT NULL,
-                custom_rate REAL,
+                custom_rate DOUBLE PRECISION,
                 is_paid INTEGER NOT NULL DEFAULT 0,
                 raw_json TEXT,
                 created_at TEXT NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_invoices_month ON invoices(month_key);
-            CREATE INDEX IF NOT EXISTS idx_invoices_username ON invoices(username);
-
+            )
+            """
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS idx_invoices_month ON invoices(month_key)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_invoices_username ON invoices(username)")
+        db.execute(
+            """
             CREATE TABLE IF NOT EXISTS user_rates (
                 username TEXT PRIMARY KEY,
-                custom_rate REAL NOT NULL,
+                custom_rate DOUBLE PRECISION NOT NULL,
                 updated_at TEXT NOT NULL
-            );
-
+            )
+            """
+        )
+        db.execute(
+            """
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
-            );
+            )
             """
         )
 
@@ -57,14 +118,14 @@ def now_ist_iso() -> str:
 
 
 def get_setting(key: str, default: str = "") -> str:
-    with get_conn() as conn:
-        row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (key,)).fetchone()
+    with get_conn() as db:
+        row = db.fetchone("SELECT value FROM app_settings WHERE key = ?", (key,))
         return row["value"] if row else default
 
 
 def set_setting(key: str, value: str) -> None:
-    with get_conn() as conn:
-        conn.execute(
+    with get_conn() as db:
+        db.execute(
             """
             INSERT INTO app_settings (key, value) VALUES (?, ?)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value
@@ -74,37 +135,31 @@ def set_setting(key: str, value: str) -> None:
 
 
 def upsert_invoices(items: list[dict[str, Any]]) -> tuple[int, int]:
-    """Insert new invoices without duplicating existing jaze_invoice_id.
-
-    Applies saved per-user custom_rate (or global default_rate if set),
-    so both today's and old months' fetched records get the persistent rate.
-    """
+    """Insert new invoices without duplicating existing jaze_invoice_id."""
     inserted = 0
     skipped = 0
     now_str = now_ist_iso()
     default_rate_str = get_setting("default_rate", "")
     default_rate = float(default_rate_str) if default_rate_str else None
 
-    with get_conn() as conn:
+    with get_conn() as db:
         for item in items:
             inv_id = str(item["jaze_invoice_id"]).strip()
             username = str(item["username"]).strip()
             inv_date = str(item["invoice_date"]).strip()[:10]
             month_key = inv_date[:7] if len(inv_date) >= 7 else datetime.now(IST).strftime("%Y-%m")
 
-            exists = conn.execute(
-                "SELECT 1 FROM invoices WHERE jaze_invoice_id = ?", (inv_id,)
-            ).fetchone()
+            exists = db.fetchone("SELECT 1 AS ok FROM invoices WHERE jaze_invoice_id = ?", (inv_id,))
             if exists:
                 skipped += 1
                 continue
 
-            rate_row = conn.execute(
+            rate_row = db.fetchone(
                 "SELECT custom_rate FROM user_rates WHERE username = ?", (username,)
-            ).fetchone()
+            )
             rate = float(rate_row["custom_rate"]) if rate_row else default_rate
 
-            conn.execute(
+            db.execute(
                 """
                 INSERT INTO invoices (
                     jaze_invoice_id, username, invoice_date, month_key,
@@ -131,16 +186,16 @@ def update_custom_rate(
 ) -> dict[str, Any] | None:
     """Update custom_rate on the invoice, persist for future months, and backfill old records."""
     now_str = now_ist_iso()
-    with get_conn() as conn:
-        row = conn.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+    with get_conn() as db:
+        row = db.fetchone("SELECT * FROM invoices WHERE id = ?", (invoice_id,))
         if not row:
             return None
 
         username = row["username"]
-        conn.execute("UPDATE invoices SET custom_rate = ? WHERE id = ?", (rate, invoice_id))
+        db.execute("UPDATE invoices SET custom_rate = ? WHERE id = ?", (rate, invoice_id))
 
         if rate is not None:
-            conn.execute(
+            db.execute(
                 """
                 INSERT INTO user_rates (username, custom_rate, updated_at) VALUES (?, ?, ?)
                 ON CONFLICT(username) DO UPDATE SET
@@ -150,27 +205,24 @@ def update_custom_rate(
                 (username, rate, now_str),
             )
             if apply_to_all_months:
-                conn.execute(
+                db.execute(
                     "UPDATE invoices SET custom_rate = ? WHERE username = ?",
                     (rate, username),
                 )
             else:
-                # Automatically fill any old/other records for this user that don't have a rate yet
-                conn.execute(
+                db.execute(
                     "UPDATE invoices SET custom_rate = ? WHERE username = ? AND custom_rate IS NULL",
                     (rate, username),
                 )
 
-        updated = conn.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
-        return dict(updated) if updated else None
+        return db.fetchone("SELECT * FROM invoices WHERE id = ?", (invoice_id,))
 
 
 def set_default_rate(rate: float | None, backfill_empty: bool = True) -> int:
-    """Set global default custom rate and optionally backfill all NULL custom_rate rows."""
     set_setting("default_rate", "" if rate is None else str(rate))
     if rate is not None and backfill_empty:
-        with get_conn() as conn:
-            cur = conn.execute(
+        with get_conn() as db:
+            cur = db.execute(
                 "UPDATE invoices SET custom_rate = ? WHERE custom_rate IS NULL", (rate,)
             )
             return cur.rowcount
@@ -178,23 +230,22 @@ def set_default_rate(rate: float | None, backfill_empty: bool = True) -> int:
 
 
 def set_paid_status(invoice_id: int, is_paid: bool) -> dict[str, Any] | None:
-    with get_conn() as conn:
-        row = conn.execute("SELECT id FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+    with get_conn() as db:
+        row = db.fetchone("SELECT id FROM invoices WHERE id = ?", (invoice_id,))
         if not row:
             return None
-        conn.execute(
+        db.execute(
             "UPDATE invoices SET is_paid = ? WHERE id = ?", (1 if is_paid else 0, invoice_id)
         )
-        updated = conn.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
-        return dict(updated) if updated else None
+        return db.fetchone("SELECT * FROM invoices WHERE id = ?", (invoice_id,))
 
 
 def set_bulk_paid_status(invoice_ids: list[int], is_paid: bool) -> int:
     if not invoice_ids:
         return 0
     placeholders = ",".join("?" for _ in invoice_ids)
-    with get_conn() as conn:
-        cur = conn.execute(
+    with get_conn() as db:
+        cur = db.execute(
             f"UPDATE invoices SET is_paid = ? WHERE id IN ({placeholders})",
             [1 if is_paid else 0, *invoice_ids],
         )
@@ -222,15 +273,13 @@ def get_monthly_invoices(
 
     query += " ORDER BY invoice_date ASC, id ASC"
 
-    with get_conn() as conn:
-        rows = conn.execute(query, params).fetchall()
-        return [dict(r) for r in rows]
+    with get_conn() as db:
+        return db.fetchall(query, params)
 
 
 def get_analytics(month_key: str) -> dict[str, Any]:
-    """Return compact monthly analytics + 6-month trend."""
-    with get_conn() as conn:
-        row = conn.execute(
+    with get_conn() as db:
+        row = db.fetchone(
             """
             SELECT
                 COUNT(*) AS total_count,
@@ -244,9 +293,9 @@ def get_analytics(month_key: str) -> dict[str, Any]:
             WHERE month_key = ?
             """,
             (month_key,),
-        ).fetchone()
+        )
 
-        trend_rows = conn.execute(
+        trend_rows = db.fetchall(
             """
             SELECT
                 month_key,
@@ -258,8 +307,9 @@ def get_analytics(month_key: str) -> dict[str, Any]:
             ORDER BY month_key DESC
             LIMIT 6
             """
-        ).fetchall()
+        )
 
+    assert row is not None
     total_count = int(row["total_count"])
     paid_count = int(row["paid_count"])
     total_amount = float(row["total_amount"])
@@ -276,16 +326,14 @@ def get_analytics(month_key: str) -> dict[str, Any]:
         "missing_rate_count": int(row["missing_rate_count"]),
         "collection_pct": round((paid_count / total_count * 100) if total_count else 0.0, 1),
         "amount_pct": round((paid_amount / total_amount * 100) if total_amount else 0.0, 1),
-        "trend": [dict(t) for t in reversed(trend_rows)],
+        "trend": list(reversed(trend_rows)),
     }
 
 
 def get_available_months() -> list[str]:
     current_month = datetime.now(IST).strftime("%Y-%m")
-    with get_conn() as conn:
-        rows = conn.execute(
-            "SELECT DISTINCT month_key FROM invoices ORDER BY month_key DESC"
-        ).fetchall()
+    with get_conn() as db:
+        rows = db.fetchall("SELECT DISTINCT month_key FROM invoices ORDER BY month_key DESC")
         months = [r["month_key"] for r in rows]
     if current_month not in months:
         months.insert(0, current_month)
@@ -293,6 +341,6 @@ def get_available_months() -> list[str]:
 
 
 def delete_invoice(invoice_id: int) -> bool:
-    with get_conn() as conn:
-        cur = conn.execute("DELETE FROM invoices WHERE id = ?", (invoice_id,))
+    with get_conn() as db:
+        cur = db.execute("DELETE FROM invoices WHERE id = ?", (invoice_id,))
         return cur.rowcount > 0

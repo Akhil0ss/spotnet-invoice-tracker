@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import calendar
+import hashlib
 import hmac
 import io
 import os
 import secrets
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -31,7 +33,7 @@ ENV_PATH = BASE_DIR / ".env"
 load_dotenv(ENV_PATH)
 
 SESSION_COOKIE = "jaze_app_session"
-ACTIVE_SESSIONS: set[str] = set()
+IS_VERCEL = bool(os.getenv("VERCEL"))
 
 
 def get_app_pin() -> str:
@@ -39,9 +41,33 @@ def get_app_pin() -> str:
     return (values.get("APP_PIN") or os.getenv("APP_PIN") or "1234").strip()
 
 
+def _session_secret() -> bytes:
+    key = os.getenv("SESSION_SECRET") or f"{get_app_pin()}:{os.getenv('JAZE_API_KEY', 'spotnet')}"
+    return hashlib.sha256(key.encode("utf-8")).digest()
+
+
+def _sign_session(exp_ts: int) -> str:
+    payload = str(exp_ts)
+    sig = hmac.new(_session_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def _verify_session(token: str | None) -> bool:
+    if not token or "." not in token:
+        return False
+    payload, sig = token.split(".", 1)
+    try:
+        exp_ts = int(payload)
+    except ValueError:
+        return False
+    if exp_ts < int(time.time()):
+        return False
+    expected = hmac.new(_session_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)
+
+
 def require_auth(request: Request) -> None:
-    token = request.cookies.get(SESSION_COOKIE)
-    if not token or token not in ACTIVE_SESSIONS:
+    if not _verify_session(request.cookies.get(SESSION_COOKIE)):
         raise HTTPException(status_code=401, detail="PIN required")
 
 
@@ -85,23 +111,24 @@ async def lifespan(_: FastAPI):
     import threading
 
     db.init_db()
-    sync_hour = int(os.getenv("SYNC_HOUR_IST", "14"))
-    sync_minute = int(os.getenv("SYNC_MINUTE_IST", "0"))
-    scheduler.add_job(
-        scheduled_daily_sync,
-        trigger="cron",
-        hour=sync_hour,
-        minute=sync_minute,
-        id="daily_jaze_sync",
-        replace_existing=True,
-    )
-    scheduler.start()
-    # Sync today in background on startup so latest invoices are ready immediately
-    threading.Thread(target=scheduled_daily_sync, daemon=True).start()
+    if not IS_VERCEL:
+        sync_hour = int(os.getenv("SYNC_HOUR_IST", "14"))
+        sync_minute = int(os.getenv("SYNC_MINUTE_IST", "0"))
+        scheduler.add_job(
+            scheduled_daily_sync,
+            trigger="cron",
+            hour=sync_hour,
+            minute=sync_minute,
+            id="daily_jaze_sync",
+            replace_existing=True,
+        )
+        scheduler.start()
+        threading.Thread(target=scheduled_daily_sync, daemon=True).start()
     try:
         yield
     finally:
-        scheduler.shutdown(wait=False)
+        if not IS_VERCEL and scheduler.running:
+            scheduler.shutdown(wait=False)
 
 
 app = FastAPI(title="Jaze Monthly Invoice Tracker", lifespan=lifespan)
@@ -155,8 +182,7 @@ class EnvConfigRequest(BaseModel):
 # --- Auth Endpoints ---
 @app.get("/api/auth/status")
 def auth_status(request: Request) -> dict[str, Any]:
-    token = request.cookies.get(SESSION_COOKIE)
-    return {"authenticated": bool(token and token in ACTIVE_SESSIONS)}
+    return {"authenticated": _verify_session(request.cookies.get(SESSION_COOKIE))}
 
 
 @app.post("/api/auth/login")
@@ -164,23 +190,21 @@ def auth_login(body: PinLoginRequest, response: Response) -> dict[str, Any]:
     expected = get_app_pin()
     if not hmac.compare_digest(body.pin.strip(), expected):
         raise HTTPException(status_code=401, detail="Galat PIN. Dobara try karein.")
-    token = secrets.token_urlsafe(32)
-    ACTIVE_SESSIONS.add(token)
+    ttl = 60 * 60 * 24 * 7
+    token = _sign_session(int(time.time()) + ttl)
     response.set_cookie(
         key=SESSION_COOKIE,
         value=token,
         httponly=True,
         samesite="lax",
-        max_age=60 * 60 * 24 * 7,
+        secure=IS_VERCEL,
+        max_age=ttl,
     )
     return {"ok": True}
 
 
 @app.post("/api/auth/logout")
-def auth_logout(request: Request, response: Response) -> dict[str, Any]:
-    token = request.cookies.get(SESSION_COOKIE)
-    if token:
-        ACTIVE_SESSIONS.discard(token)
+def auth_logout(response: Response) -> dict[str, Any]:
     response.delete_cookie(SESSION_COOKIE)
     return {"ok": True}
 
@@ -193,7 +217,18 @@ def serve_home() -> FileResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "time_ist": db.now_ist_iso()}
+    return {"status": "ok", "time_ist": db.now_ist_iso(), "db": "postgres" if db.is_postgres() else "sqlite"}
+
+
+@app.get("/api/cron/sync")
+async def vercel_cron_sync(request: Request) -> dict[str, Any]:
+    cron_secret = (os.getenv("CRON_SECRET") or "").strip()
+    if cron_secret:
+        auth_hdr = request.headers.get("authorization", "")
+        if auth_hdr != f"Bearer {cron_secret}":
+            raise HTTPException(status_code=401, detail="Invalid cron secret")
+    today = datetime.now(IST).strftime("%Y-%m-%d")
+    return await run_sync_range(today, today, trigger="vercel_cron_2pm_ist")
 
 
 # --- Protected Invoice & Sync Endpoints ---
@@ -305,6 +340,11 @@ async def test_jaze() -> dict[str, Any]:
 
 @app.post("/api/settings/env", dependencies=[Depends(require_auth)])
 def save_env_settings(body: EnvConfigRequest) -> dict[str, Any]:
+    if IS_VERCEL:
+        return {
+            "ok": False,
+            "message": "Vercel par credentials/PIN Vercel Dashboard -> Environment Variables me update karein.",
+        }
     existing = dotenv_values(ENV_PATH) if ENV_PATH.exists() else {}
     new_vals = {
         "JAZE_BASE_URL": existing.get("JAZE_BASE_URL") or "https://live.jazenetworks.com",
