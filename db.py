@@ -308,7 +308,30 @@ def get_monthly_invoices(
         return db.fetchall(query, params)
 
 
+def get_latest_invoice_date() -> str | None:
+    with get_conn() as db:
+        row = db.fetchone("SELECT MAX(invoice_date) AS max_date FROM invoices")
+        return row["max_date"] if row and row["max_date"] else None
+
+
+def get_year_invoices(year: str) -> list[dict[str, Any]]:
+    with get_conn() as db:
+        return db.fetchall(
+            "SELECT id, jaze_invoice_id, username, invoice_date, month_key, custom_rate, is_paid, created_at "
+            "FROM invoices WHERE month_key LIKE ? ORDER BY invoice_date ASC, id ASC",
+            (f"{year}-%",),
+        )
+
+
+def cleanup_year_invoices(year: str) -> int:
+    """Delete invoices for the given year while keeping user_rates and app_settings intact."""
+    with get_conn() as db:
+        cur = db.execute("DELETE FROM invoices WHERE month_key LIKE ?", (f"{year}-%",))
+        return cur.rowcount
+
+
 def get_analytics(month_key: str) -> dict[str, Any]:
+    year = month_key[:4] if len(month_key) >= 4 else datetime.now(IST).strftime("%Y")
     with get_conn() as db:
         row = db.fetchone(
             """
@@ -334,11 +357,21 @@ def get_analytics(month_key: str) -> dict[str, Any]:
                 COALESCE(SUM(COALESCE(custom_rate, 0)), 0) AS total_amount,
                 COALESCE(SUM(CASE WHEN is_paid = 1 THEN COALESCE(custom_rate, 0) ELSE 0 END), 0) AS paid_amount
             FROM invoices
+            WHERE month_key LIKE ?
             GROUP BY month_key
-            ORDER BY month_key DESC
-            LIMIT 3
-            """
+            ORDER BY month_key ASC
+            """,
+            (f"{year}-%",),
         )
+
+    by_month = {t["month_key"]: t for t in trend_rows}
+    full_year_trend = [
+        by_month.get(
+            f"{year}-{m:02d}",
+            {"month_key": f"{year}-{m:02d}", "total_count": 0, "total_amount": 0.0, "paid_amount": 0.0},
+        )
+        for m in range(1, 13)
+    ]
 
     assert row is not None
     total_count = int(row["total_count"])
@@ -357,7 +390,7 @@ def get_analytics(month_key: str) -> dict[str, Any]:
         "missing_rate_count": int(row["missing_rate_count"]),
         "collection_pct": round((paid_count / total_count * 100) if total_count else 0.0, 1),
         "amount_pct": round((paid_amount / total_amount * 100) if total_amount else 0.0, 1),
-        "trend": list(reversed(trend_rows)),
+        "trend": full_year_trend,
     }
 
 

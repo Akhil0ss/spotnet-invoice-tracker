@@ -484,7 +484,14 @@
     .print-header { display: none; }
     @page { size: A4 portrait; margin: 7mm; }
     @media print {
-      html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
+      html, body {
+        background: #fff !important;
+        color: #000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        print-color-adjust: exact !important;
+        -webkit-print-color-adjust: exact !important;
+      }
       .no-print, .lock-screen, .modal-backdrop { display: none !important; }
       .container { max-width: 100% !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
       #invoicesTab { display: block !important; }
@@ -519,7 +526,11 @@
       .col-select, .paid-check, .rate-apply-btn { display: none !important; }
       .rate-cell { display: inline !important; }
       .rate-input { border: none !important; background: transparent !important; color: #000 !important; padding: 0 !important; width: 48px !important; font-size: 8.5pt !important; }
-      .badge { border: none !important; color: #000 !important; background: transparent !important; padding: 0 !important; font-size: 8.5pt !important; }
+      .badge { border: none !important; background: transparent !important; padding: 0 !important; font-size: 8.5pt !important; font-weight: 700 !important; }
+      tr.row-paid td { background: #f0fdf4 !important; }
+      tr.row-unpaid td { background: #fef2f2 !important; }
+      tr.row-paid .badge-paid { color: #15803d !important; }
+      tr.row-unpaid .badge-unpaid { color: #dc2626 !important; }
     }
   </style>
 </head>
@@ -560,7 +571,7 @@
         </div>
       </div>
       <div class="actions">
-        <button class="btn btn-primary" data-tip="Refresh" title="Refresh" onclick="syncMonth(currentMonth)">↻<span class="btn-label"> Refresh</span></button>
+        <button class="btn btn-primary" data-tip="Refresh" title="Refresh" onclick="syncIncremental(false)">↻<span class="btn-label"> Refresh</span></button>
         <button class="btn btn-green" data-tip="Export Excel" title="Export Excel" onclick="exportExcel()">📊<span class="btn-label"> Excel</span></button>
         <button class="btn" data-tip="Print / PDF" title="Print / PDF" onclick="printFullMonth()">🖨<span class="btn-label"> PDF</span></button>
         <button class="btn" data-tip="Add Entry" title="Add Entry" onclick="openManualModal()">➕<span class="btn-label"> Add</span></button>
@@ -713,6 +724,23 @@
     </div>
   </div>
 
+  <!-- Year-End Backup Notice Modal (Dec 21 - Dec 31) -->
+  <div id="yearEndModal" class="modal-backdrop hidden no-print">
+    <div class="modal">
+      <h2>⚠ Year-End Backup (<span id="yeYearLbl"></span>)</h2>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.45;">
+        31 December ke baad purane saal ke invoices DB se clean kiye ja sakte hain (sabhi users ke <strong>Custom Rates safe rahenge</strong>). Pehle poora saal export kar lein:
+      </p>
+      <div id="yeMsg" style="font-size:12px;color:var(--orange-dark);min-height:18px;margin-bottom:8px;"></div>
+      <div class="modal-actions" style="flex-wrap:wrap;justify-content:flex-start;">
+        <button class="btn btn-primary" onclick="printFullYear()">🖨 Full Year PDF</button>
+        <button class="btn btn-green" onclick="exportFullYearExcel()">📊 Full Year Excel</button>
+        <button class="btn btn-danger" onclick="cleanupYearData()">🗑 Clean Year</button>
+        <button class="btn" onclick="closeModal('yearEndModal')">Later</button>
+      </div>
+    </div>
+  </div>
+
   <footer class="app-footer no-print">Developed by SpotNet Services</footer>
 
 <script>
@@ -764,8 +792,10 @@
     document.getElementById("lockScreen").classList.add("hidden");
     document.getElementById("appShell").classList.remove("hidden");
     document.getElementById("monthPicker").value = currentMonth;
-    await loadData(false);
-    await syncMonth(currentMonth, true);
+    await loadData(true);
+    checkYearEndNotice();
+    // Quiet incremental sync in background (no second spinner)
+    syncIncremental(true);
   }
 
   document.getElementById("pinForm").addEventListener("submit", async (e) => {
@@ -863,12 +893,15 @@
 
     const bars = document.getElementById("trendBars");
     bars.innerHTML = "";
+    const monthNames = ["J","F","M","A","M","J","J","A","S","O","N","D"];
     const maxAmt = Math.max(...a.trend.map((t) => t.total_amount), 1);
-    a.trend.forEach((t) => {
+    a.trend.forEach((t, idx) => {
       const col = document.createElement("div");
       col.className = "trend-col";
-      const h = Math.max(4, Math.round((t.total_amount / maxAmt) * 46));
-      col.innerHTML = `<div class="trend-bar" style="height:${h}px" title="${t.month_key}: ₹${t.total_amount}"></div><div class="trend-lbl">${t.month_key.slice(2)}</div>`;
+      const h = t.total_amount > 0 ? Math.max(4, Math.round((t.total_amount / maxAmt) * 46)) : 2;
+      const mIdx = parseInt(t.month_key.slice(5, 7), 10) - 1;
+      const lbl = monthNames[mIdx] || t.month_key.slice(5);
+      col.innerHTML = `<div class="trend-bar" style="height:${h}px;opacity:${t.total_amount > 0 ? 1 : 0.25}" title="${t.month_key}: ₹${t.total_amount} (${t.total_count} invoices)"></div><div class="trend-lbl">${lbl}</div>`;
       bars.appendChild(col);
     });
   }
@@ -934,7 +967,7 @@
     renderBulkBar();
 
     if (!total) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:22px;">Is month (${currentMonth}) me koi record nahi hai. Upar "Refresh" click karein ya doosra month select karein.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;white-space:normal;">No records for ${escapeHtml(currentMonth)}. Tap Refresh.</td></tr>`;
       return;
     }
 
@@ -942,6 +975,7 @@
     pageRows.forEach((row, i) => {
       const srNo = startIdx + i + 1;
       const tr = document.createElement("tr");
+      tr.className = row.is_paid ? "row-paid" : "row-unpaid";
       const rateVal = row.custom_rate !== null && row.custom_rate !== undefined ? row.custom_rate : "";
       const isConfirming = pendingConfirmId === row.id;
 
@@ -1083,28 +1117,85 @@
     loadData(false);
   }
 
-  async function syncMonth(month, quiet = false) {
-    setLoading(true, `Syncing ${month}...`);
-    if (!quiet && allRows.length === 0) {
-      document.getElementById("invoiceBody").innerHTML =
-        `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;"><span class="spinner"></span> Fetching ${escapeHtml(month)} invoices...</td></tr>`;
-    }
+  async function syncIncremental(quiet = false) {
+    if (!quiet) setLoading(true, "Syncing latest...");
     try {
       const res = await api("/api/invoices/sync", {
         method: "POST",
-        body: JSON.stringify({ month }),
+        body: JSON.stringify({}),
       });
       const data = await res.json();
       if (data && data.inserted > 0) {
-        showToast(`${month}: ${data.inserted} naye records add hue`);
+        showToast(`${data.inserted} naye records add hue`);
+        await loadData(false);
       } else if (!quiet) {
-        showToast(`${month}: Latest data ready`);
+        showToast("Latest data ready");
       }
-      await loadData(false);
     } catch (_) {
     } finally {
+      if (!quiet) setLoading(false);
+    }
+  }
+
+  function checkYearEndNotice() {
+    const now = new Date();
+    const ist = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+    if (ist.getMonth() === 11 && ist.getDate() >= 21) {
+      const yr = String(ist.getFullYear());
+      document.getElementById("yeYearLbl").textContent = yr;
+      document.getElementById("yeMsg").textContent = "";
+      document.getElementById("yearEndModal").classList.remove("hidden");
+    }
+  }
+
+  function exportFullYearExcel() {
+    const yr = document.getElementById("yeYearLbl").textContent || currentMonth.slice(0, 4);
+    window.location.href = `/api/export/excel?year=${encodeURIComponent(yr)}`;
+  }
+
+  async function printFullYear() {
+    const yr = document.getElementById("yeYearLbl").textContent || currentMonth.slice(0, 4);
+    closeModal("yearEndModal");
+    setLoading(true, `Preparing ${yr} PDF...`);
+    try {
+      const res = await api(`/api/invoices/year?year=${encodeURIComponent(yr)}`);
+      const data = await res.json();
+      const prevRows = allRows;
+      allRows = data.rows || [];
+      const paidCnt = allRows.filter((r) => r.is_paid).length;
+      const totalAmt = allRows.reduce((s, r) => s + Number(r.custom_rate || 0), 0);
+      const paidAmt = allRows.filter((r) => r.is_paid).reduce((s, r) => s + Number(r.custom_rate || 0), 0);
+      updatePrintHeader(`Full Year ${yr}`, {
+        total_count: allRows.length,
+        paid_count: paidCnt,
+        unpaid_count: allRows.length - paidCnt,
+        paid_amount: paidAmt,
+        unpaid_amount: totalAmt - paidAmt,
+        total_amount: totalAmt,
+      });
+      isPrintingAll = true;
+      renderTable();
+      setLoading(false);
+      setTimeout(() => {
+        window.print();
+        isPrintingAll = false;
+        allRows = prevRows;
+        loadData(false);
+      }, 80);
+    } catch (_) {
       setLoading(false);
     }
+  }
+
+  async function cleanupYearData() {
+    const yr = document.getElementById("yeYearLbl").textContent || currentMonth.slice(0, 4);
+    const res = await api("/api/admin/year-cleanup", {
+      method: "POST",
+      body: JSON.stringify({ year: yr }),
+    });
+    const data = await res.json();
+    document.getElementById("yeMsg").textContent = `${yr} ke ${data.deleted} records clean ho gaye (User rates safe hain).`;
+    loadData(false);
   }
 
   function exportExcel() {
@@ -1166,7 +1257,6 @@
       currentPage = 1;
       selectedIds.clear();
       await loadData(false);
-      await syncMonth(currentMonth);
     }
   });
   document.getElementById("searchInput").addEventListener("input", () => { currentPage = 1; loadData(false); });

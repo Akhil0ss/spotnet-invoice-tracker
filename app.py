@@ -71,7 +71,14 @@ def require_auth(request: Request) -> None:
         raise HTTPException(status_code=401, detail="PIN required")
 
 
-async def run_sync_range(start_date: str, end_date: str, trigger: str = "manual") -> dict[str, Any]:
+async def run_sync_range(
+    start_date: str | None = None, end_date: str | None = None, trigger: str = "manual"
+) -> dict[str, Any]:
+    if not start_date and not end_date:
+        today = datetime.now(IST).strftime("%Y-%m-%d")
+        latest = db.get_latest_invoice_date()
+        start_date = latest if latest else f"{today[:4]}-01-01"
+        end_date = today
     res = await jaze_client.fetch_invoices(start_date, end_date)
     now_str = db.now_ist_iso()
     db.set_setting("last_sync_at", now_str)
@@ -179,6 +186,10 @@ class EnvConfigRequest(BaseModel):
     new_pin: str = ""
 
 
+class YearCleanupRequest(BaseModel):
+    year: str
+
+
 # --- Auth Endpoints ---
 @app.get("/api/auth/status")
 def auth_status(request: Request) -> dict[str, Any]:
@@ -268,10 +279,20 @@ async def sync_invoices(body: SyncRequest) -> dict[str, Any]:
             raise HTTPException(status_code=400, detail="Invalid month format (use YYYY-MM)") from exc
         return await run_sync_range(start_date, end_date, trigger=f"fetch_month:{body.month}")
 
-    today = datetime.now(IST).strftime("%Y-%m-%d")
-    start_date = body.start_date or today
-    end_date = body.end_date or today
-    return await run_sync_range(start_date, end_date, trigger="manual_sync")
+    return await run_sync_range(body.start_date, body.end_date, trigger="incremental_sync")
+
+
+@app.get("/api/invoices/year", dependencies=[Depends(require_auth)])
+def list_year_invoices(year: str = "") -> dict[str, Any]:
+    target_year = year or datetime.now(IST).strftime("%Y")
+    rows = db.get_year_invoices(target_year)
+    return {"year": target_year, "rows": rows}
+
+
+@app.post("/api/admin/year-cleanup", dependencies=[Depends(require_auth)])
+def year_cleanup(body: YearCleanupRequest) -> dict[str, Any]:
+    deleted = db.cleanup_year_invoices(body.year.strip())
+    return {"ok": True, "year": body.year.strip(), "deleted": deleted}
 
 
 @app.post("/api/invoices/manual", dependencies=[Depends(require_auth)])
@@ -362,20 +383,38 @@ def save_env_settings(body: EnvConfigRequest) -> dict[str, Any]:
 
 
 @app.get("/api/export/excel", dependencies=[Depends(require_auth)])
-def export_excel(month: str = "") -> Response:
-    target_month = month or datetime.now(IST).strftime("%Y-%m")
-    rows = db.get_monthly_invoices(target_month)
-    analytics = db.get_analytics(target_month)
+def export_excel(month: str = "", year: str = "") -> Response:
+    if year:
+        label = year
+        rows = db.get_year_invoices(year)
+        total_amt = sum(float(r["custom_rate"] or 0) for r in rows)
+        paid_cnt = sum(1 for r in rows if r["is_paid"])
+        unpaid_cnt = len(rows) - paid_cnt
+        total_cnt = len(rows)
+    else:
+        target_month = month or datetime.now(IST).strftime("%Y-%m")
+        label = target_month
+        rows = db.get_monthly_invoices(target_month)
+        analytics = db.get_analytics(target_month)
+        total_amt = analytics["total_amount"]
+        paid_cnt = analytics["paid_count"]
+        unpaid_cnt = analytics["unpaid_count"]
+        total_cnt = analytics["total_count"]
 
     wb = Workbook()
     ws = wb.active
-    ws.title = f"Invoices_{target_month}"
+    ws.title = f"Invoices_{label}"
 
     headers = ["Sr. No.", "Username", "Invoice / RC Date", "Custom Rate (INR)", "Status"]
     ws.append(headers)
 
     header_fill = PatternFill(start_color="EA580C", end_color="EA580C", fill_type="solid")
     header_font = Font(bold=True, color="FFFFFF")
+    paid_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    paid_font = Font(bold=True, color="15803D")
+    unpaid_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+    unpaid_font = Font(bold=True, color="DC2626")
+
     for col_idx in range(1, len(headers) + 1):
         cell = ws.cell(row=1, column=col_idx)
         cell.fill = header_fill
@@ -383,23 +422,32 @@ def export_excel(month: str = "") -> Response:
         cell.alignment = Alignment(horizontal="center", vertical="center")
 
     for idx, row in enumerate(rows, start=1):
+        is_paid = bool(row["is_paid"])
         ws.append(
             [
                 idx,
                 str(row["username"]),
                 str(row["invoice_date"]),
                 float(row["custom_rate"]) if row["custom_rate"] is not None else "",
-                "Paid" if row["is_paid"] else "Unpaid",
+                "Paid" if is_paid else "Unpaid",
             ]
         )
+        excel_row = idx + 1
+        row_fill = paid_fill if is_paid else unpaid_fill
+        status_font = paid_font if is_paid else unpaid_font
+        for c in range(1, 6):
+            cell = ws.cell(row=excel_row, column=c)
+            cell.fill = row_fill
+            if c == 5:
+                cell.font = status_font
 
     ws.append([])
     ws.append([
         "",
         "Total",
-        int(analytics["total_count"]),
-        float(analytics["total_amount"]),
-        f"Paid: {analytics['paid_count']} | Unpaid: {analytics['unpaid_count']}",
+        int(total_cnt),
+        float(total_amt),
+        f"Paid: {paid_cnt} | Unpaid: {unpaid_cnt}",
     ])
 
     for col in ws.columns:
@@ -409,7 +457,7 @@ def export_excel(month: str = "") -> Response:
     buf = io.BytesIO()
     wb.save(buf)
     data = buf.getvalue()
-    filename = f"SpotNet_Invoices_{target_month}.xlsx"
+    filename = f"SpotNet_Invoices_{label}.xlsx"
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

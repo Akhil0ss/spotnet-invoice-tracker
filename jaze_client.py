@@ -155,8 +155,8 @@ async def test_connection() -> dict[str, Any]:
     }
 
 
-async def fetch_invoices(start_date: str, end_date: str) -> dict[str, Any]:
-    """Fetch invoices from Jaze API and filter to [start_date, end_date] (YYYY-MM-DD)."""
+async def fetch_invoices(start_date: str | None = None, end_date: str | None = None) -> dict[str, Any]:
+    """Fetch invoices from Jaze API, optionally filtering to [start_date, end_date]."""
     cfg = load_jaze_config()
     if not cfg["api_token"] or not cfg["api_key"]:
         return {
@@ -210,14 +210,17 @@ async def fetch_invoices(start_date: str, end_date: str) -> dict[str, Any]:
                     n for n in (_normalize_invoice(r, user_map) for r in raw_records) if n is not None
                 ]
                 filtered = [
-                    n for n in normalized if start_date <= n["invoice_date"] <= end_date
+                    n
+                    for n in normalized
+                    if (not start_date or n["invoice_date"] >= start_date)
+                    and (not end_date or n["invoice_date"] <= end_date)
                 ]
                 return {
                     "ok": True,
                     "endpoint": path,
                     "items": filtered,
                     "raw_count": len(raw_records),
-                    "message": f"Fetched {len(filtered)} invoices ({start_date} to {end_date}) from {path}",
+                    "message": f"Fetched {len(filtered)} invoices from {path}",
                 }
             except (httpx.HTTPError, ValueError):
                 continue
