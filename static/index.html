@@ -622,7 +622,7 @@
               <th><span class="th-full">Sr. No.</span><span class="th-short">Sr.</span></th>
               <th><span class="th-full">Username</span><span class="th-short">User</span></th>
               <th><span class="th-full">Invoice / RC Date</span><span class="th-short">Date</span></th>
-              <th><span class="th-full">Custom Rate (INR ₹)</span><span class="th-short">Rate (₹)</span></th>
+              <th><span class="th-full">Rate / Price (₹)</span><span class="th-short">Rate (₹)</span></th>
               <th><span class="th-full">Paid / Unpaid</span><span class="th-short">Status</span></th>
             </tr>
           </thead>
@@ -711,7 +711,7 @@
         <input id="manualDate" class="input" type="date" />
       </div>
       <div class="field">
-        <label>Custom Rate (INR ₹) — optional</label>
+        <label>Rate / Price (₹) — optional</label>
         <input id="manualRate" class="input" type="number" step="0.01" placeholder="Blank chhodne par purana rate lag jayega" />
       </div>
       <div class="modal-actions">
@@ -1190,8 +1190,8 @@
     document.getElementById("progressLabel").textContent = `${a.paid_count} / ${a.total_count} Paid`;
     document.getElementById("progressFill").style.width = `${a.collection_pct}%`;
     document.getElementById("missingRateNote").textContent = a.missing_rate_count
-      ? `⚠ ${a.missing_rate_count} entry me Custom Rate set karna baaki hai.`
-      : "Saari entries me Custom Rate set hai.";
+      ? `⚠ ${a.missing_rate_count} entry me Rate / Price set karna baaki hai.`
+      : "Saari entries me Rate / Price set hai.";
 
     const bars = document.getElementById("trendBars");
     bars.innerHTML = "";

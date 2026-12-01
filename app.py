@@ -411,7 +411,7 @@ def export_excel(month: str = "", year: str = "") -> Response:
     ws = wb.active
     ws.title = f"Invoices_{label}"
 
-    headers = ["Sr. No.", "Username", "Invoice / RC Date", "Custom Rate (INR)", "Status"]
+    headers = ["Sr. No.", "Username", "Invoice / RC Date", "Rate / Price (INR)", "Status"]
     ws.append(headers)
 
     header_fill = PatternFill(start_color="EA580C", end_color="EA580C", fill_type="solid")
