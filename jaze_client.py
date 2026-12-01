@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime
 from pathlib import Path
@@ -166,19 +167,23 @@ async def fetch_invoices(start_date: str, end_date: str) -> dict[str, Any]:
 
     candidates = [cfg["endpoint"]] if cfg["endpoint"] else DEFAULT_CANDIDATE_ENDPOINTS
     async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
-        # Build {user_id: username} map from /api/v1/get_users so subscriber username (e.g. spot_rahul) is exact
-        user_map: dict[str, str] = {}
-        try:
-            u_resp = await client.get(
-                f"{cfg['base_url']}/api/v1/get_users",
-                auth=(cfg["api_token"], cfg["api_key"]),
-            )
-            if u_resp.status_code == 200:
-                for u in _extract_records(u_resp.json()):
-                    if u.get("id") and u.get("username"):
-                        user_map[str(u["id"]).strip()] = str(u["username"]).strip()
-        except (httpx.HTTPError, ValueError):
-            pass
+        # Fetch user map and invoices in parallel to cut wait time in half
+        async def _get_user_map() -> dict[str, str]:
+            umap: dict[str, str] = {}
+            try:
+                u_resp = await client.get(
+                    f"{cfg['base_url']}/api/v1/get_users",
+                    auth=(cfg["api_token"], cfg["api_key"]),
+                )
+                if u_resp.status_code == 200:
+                    for u in _extract_records(u_resp.json()):
+                        if u.get("id") and u.get("username"):
+                            umap[str(u["id"]).strip()] = str(u["username"]).strip()
+            except (httpx.HTTPError, ValueError):
+                pass
+            return umap
+
+        user_map_task = asyncio.create_task(_get_user_map())
 
         for path in candidates:
             url = f"{cfg['base_url']}{path if path.startswith('/') else '/' + path}"
@@ -189,6 +194,7 @@ async def fetch_invoices(start_date: str, end_date: str) -> dict[str, Any]:
                     params={"start_date": start_date, "end_date": end_date},
                 )
                 if resp.status_code in (401, 403):
+                    user_map_task.cancel()
                     return {
                         "ok": False,
                         "items": [],
@@ -197,6 +203,7 @@ async def fetch_invoices(start_date: str, end_date: str) -> dict[str, Any]:
                 if resp.status_code != 200:
                     continue
 
+                user_map = await user_map_task
                 data = resp.json()
                 raw_records = _extract_records(data)
                 normalized = [

@@ -230,6 +230,29 @@
       box-shadow: 0 10px 25px rgba(154, 52, 18, 0.3);
       max-width: 340px;
     }
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid #fed7aa;
+      border-top-color: var(--orange-dark);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+    }
+    .loading-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--orange-dark);
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .bulk-bar {
       display: flex;
       align-items: center;
@@ -527,6 +550,7 @@
           <option value="asc">Old to New</option>
           <option value="desc">New to Old</option>
         </select>
+        <span id="loadingPill" class="loading-pill hidden"><span class="spinner"></span> Loading...</span>
       </div>
 
       <div id="toast" class="toast hidden no-print"></div>
@@ -750,30 +774,45 @@
     else showLock();
   }
 
-  async function loadData(pickLatestIfEmpty = false) {
-    const search = document.getElementById("searchInput").value.trim();
-    const status = document.getElementById("statusFilter").value;
-    const params = new URLSearchParams({ month: currentMonth, search, status });
-    const res = await api(`/api/invoices?${params}`);
-    const data = await res.json();
-
-    if (pickLatestIfEmpty && data.rows.length === 0 && !search && status === "all" && data.months.length > 1) {
-      const fallback = data.months.find((m) => m !== currentMonth);
-      if (fallback) {
-        currentMonth = fallback;
-        return loadData(false);
-      }
+  function setLoading(isLoading, text = "Loading...") {
+    const pill = document.getElementById("loadingPill");
+    if (isLoading) {
+      pill.innerHTML = `<span class="spinner"></span> ${escapeHtml(text)}`;
+      pill.classList.remove("hidden");
+    } else {
+      pill.classList.add("hidden");
     }
+  }
 
-    allRows = applyClientFilters(data.rows);
-    const totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
-    if (currentPage > totalPages) currentPage = totalPages;
+  async function loadData(pickLatestIfEmpty = false) {
+    setLoading(true, "Loading...");
+    try {
+      const search = document.getElementById("searchInput").value.trim();
+      const status = document.getElementById("statusFilter").value;
+      const params = new URLSearchParams({ month: currentMonth, search, status });
+      const res = await api(`/api/invoices?${params}`);
+      const data = await res.json();
 
-    renderMonths(data.months, data.month);
-    renderAnalytics(data.analytics);
-    renderSyncInfo(data.sync_info);
-    renderTable();
-    updatePrintHeader(data.month, data.analytics);
+      if (pickLatestIfEmpty && data.rows.length === 0 && !search && status === "all" && data.months.length > 1) {
+        const fallback = data.months.find((m) => m !== currentMonth);
+        if (fallback) {
+          currentMonth = fallback;
+          return loadData(false);
+        }
+      }
+
+      allRows = applyClientFilters(data.rows);
+      const totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      renderMonths(data.months, data.month);
+      renderAnalytics(data.analytics);
+      renderSyncInfo(data.sync_info);
+      renderTable();
+      updatePrintHeader(data.month, data.analytics);
+    } finally {
+      setLoading(false);
+    }
   }
 
   function renderMonths(months, active) {
@@ -1024,7 +1063,11 @@
   }
 
   async function syncMonth(month, quiet = false) {
-    if (!quiet) showToast(`Loading ${month} latest data...`);
+    setLoading(true, `Syncing ${month}...`);
+    if (!quiet && allRows.length === 0) {
+      document.getElementById("invoiceBody").innerHTML =
+        `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px;"><span class="spinner"></span> Fetching ${escapeHtml(month)} invoices...</td></tr>`;
+    }
     try {
       const res = await api("/api/invoices/sync", {
         method: "POST",
@@ -1037,7 +1080,10 @@
         showToast(`${month}: Latest data ready`);
       }
       await loadData(false);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      setLoading(false);
+    }
   }
 
   function exportExcel() {

@@ -135,50 +135,81 @@ def set_setting(key: str, value: str) -> None:
 
 
 def upsert_invoices(items: list[dict[str, Any]]) -> tuple[int, int]:
-    """Insert new invoices without duplicating existing jaze_invoice_id."""
-    inserted = 0
-    skipped = 0
+    """Insert new invoices in batch without duplicating existing jaze_invoice_id."""
+    if not items:
+        return 0, 0
+
     now_str = now_ist_iso()
     default_rate_str = get_setting("default_rate", "")
     default_rate = float(default_rate_str) if default_rate_str else None
 
+    normalized: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for item in items:
+        inv_id = str(item["jaze_invoice_id"]).strip()
+        if not inv_id or inv_id in seen_ids:
+            continue
+        seen_ids.add(inv_id)
+        inv_date = str(item["invoice_date"]).strip()[:10]
+        normalized.append(
+            {
+                "jaze_invoice_id": inv_id,
+                "username": str(item["username"]).strip(),
+                "invoice_date": inv_date,
+                "month_key": inv_date[:7] if len(inv_date) >= 7 else datetime.now(IST).strftime("%Y-%m"),
+                "raw": json.dumps(item.get("raw", {}), ensure_ascii=False),
+            }
+        )
+
+    if not normalized:
+        return 0, 0
+
     with get_conn() as db:
-        for item in items:
-            inv_id = str(item["jaze_invoice_id"]).strip()
-            username = str(item["username"]).strip()
-            inv_date = str(item["invoice_date"]).strip()[:10]
-            month_key = inv_date[:7] if len(inv_date) >= 7 else datetime.now(IST).strftime("%Y-%m")
+        inv_ids = [n["jaze_invoice_id"] for n in normalized]
+        placeholders = ",".join("?" for _ in inv_ids)
+        existing_rows = db.fetchall(
+            f"SELECT jaze_invoice_id FROM invoices WHERE jaze_invoice_id IN ({placeholders})",
+            inv_ids,
+        )
+        existing_ids = {r["jaze_invoice_id"] for r in existing_rows}
 
-            exists = db.fetchone("SELECT 1 AS ok FROM invoices WHERE jaze_invoice_id = ?", (inv_id,))
-            if exists:
-                skipped += 1
-                continue
+        to_insert = [n for n in normalized if n["jaze_invoice_id"] not in existing_ids]
+        skipped = len(normalized) - len(to_insert)
+        if not to_insert:
+            return 0, skipped
 
-            rate_row = db.fetchone(
-                "SELECT custom_rate FROM user_rates WHERE username = ?", (username,)
+        rate_rows = db.fetchall("SELECT username, custom_rate FROM user_rates")
+        rate_map = {r["username"]: float(r["custom_rate"]) for r in rate_rows}
+
+        values = [
+            (
+                n["jaze_invoice_id"],
+                n["username"],
+                n["invoice_date"],
+                n["month_key"],
+                rate_map.get(n["username"], default_rate),
+                n["raw"],
+                now_str,
             )
-            rate = float(rate_row["custom_rate"]) if rate_row else default_rate
+            for n in to_insert
+        ]
 
-            db.execute(
-                """
-                INSERT INTO invoices (
-                    jaze_invoice_id, username, invoice_date, month_key,
-                    custom_rate, is_paid, raw_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, 0, ?, ?)
-                """,
-                (
-                    inv_id,
-                    username,
-                    inv_date,
-                    month_key,
-                    rate,
-                    json.dumps(item.get("raw", {}), ensure_ascii=False),
-                    now_str,
-                ),
-            )
-            inserted += 1
+        insert_sql = db._sql(
+            """
+            INSERT INTO invoices (
+                jaze_invoice_id, username, invoice_date, month_key,
+                custom_rate, is_paid, raw_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+            ON CONFLICT(jaze_invoice_id) DO NOTHING
+            """
+        )
+        if db._pg:
+            with db._conn.cursor() as cur:
+                cur.executemany(insert_sql, values)
+        else:
+            db._conn.executemany(insert_sql, values)
 
-    return inserted, skipped
+    return len(to_insert), skipped
 
 
 def update_custom_rate(
