@@ -491,6 +491,9 @@
 
     .th-short { display: none; }
 
+    .month-wrap { position: relative; display: inline-flex; align-items: center; }
+    .month-mob-pill { display: none; }
+
     /* Mobile Responsive View (keeps PC view unchanged) */
     @media (max-width: 720px) {
       .container { padding: 8px; }
@@ -515,20 +518,43 @@
       .filters {
         display: flex;
         flex-wrap: nowrap;
-        gap: 3px;
-        padding: 5px;
+        gap: 4px;
+        padding: 5px 6px;
         margin-bottom: 8px;
         align-items: center;
       }
       .filters label { display: none; }
-      #monthPicker { flex: 0 0 116px; width: 116px; padding: 5px 3px; font-size: 10px; }
-      #searchInput { flex: 1 1 40px; min-width: 36px; width: auto; padding: 5px 5px; font-size: 10px; }
+      .month-wrap { flex: 0 0 auto; }
+      .month-mob-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: #fffbeb;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 5px 7px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      #monthPicker {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+        padding: 0;
+        margin: 0;
+      }
+      #searchInput { flex: 1 1 60px; min-width: 55px; width: auto; padding: 5px 7px; font-size: 11px; }
       #statusFilter, #dateRangeFilter {
-        flex: 0 1 auto;
+        flex: 0 0 auto;
         width: auto;
         min-width: 0;
-        padding: 5px 2px;
-        font-size: 10px;
+        padding: 5px 3px;
+        font-size: 11px;
       }
       #sortToggleBtn {
         flex: 0 0 auto;
@@ -794,7 +820,10 @@
     <div id="invoicesTab">
       <div class="filters no-print">
         <label style="font-size:12px;color:var(--muted);">Month:</label>
-        <input id="monthPicker" class="input" type="month" />
+        <div class="month-wrap">
+          <span id="monthMobPill" class="month-mob-pill">📅 <span id="monthMobTxt"></span></span>
+          <input id="monthPicker" class="input" type="month" />
+        </div>
         <input id="searchInput" class="input" type="text" placeholder="Search..." style="flex:1;min-width:160px;" />
         <select id="statusFilter" class="select">
           <option value="all">All</option>
@@ -1081,7 +1110,17 @@
     loadData(false);
   }
 
+  function updateMonthPill() {
+    const el = document.getElementById("monthMobTxt");
+    if (!el || !currentMonth) return;
+    const [y, m] = currentMonth.split("-");
+    const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const idx = parseInt(m, 10) - 1;
+    el.textContent = idx >= 0 && idx < 12 ? `${names[idx]} ${y.slice(2)}` : currentMonth;
+  }
+
   function saveViewState() {
+    updateMonthPill();
     localStorage.setItem("sn_month", currentMonth);
     localStorage.setItem("sn_page", String(currentPage));
     localStorage.setItem("sn_tab", activeTab);
@@ -1092,6 +1131,7 @@
 
   function restoreViewState() {
     document.getElementById("monthPicker").value = currentMonth;
+    updateMonthPill();
     const st = localStorage.getItem("sn_status");
     const rg = localStorage.getItem("sn_range");
     const sr = localStorage.getItem("sn_sort");
