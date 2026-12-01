@@ -68,7 +68,7 @@
     .pin-error { color: var(--red); font-size: 13px; min-height: 18px; margin-bottom: 10px; }
 
     /* Main Layout */
-    .container { max-width: 1180px; margin: 0 auto; padding: 14px 18px; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 14px 18px 48px; }
     .topbar {
       display: flex;
       flex-wrap: wrap;
@@ -268,11 +268,40 @@
 
     /* Compact Single-Line Table */
     .table-wrap {
+      position: relative;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       overflow-x: auto;
       box-shadow: 0 4px 16px rgba(234, 88, 12, 0.08);
+    }
+    .table-loader {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 251, 235, 0.78);
+      backdrop-filter: blur(1px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--orange-dark);
+      z-index: 30;
+    }
+    .app-footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: #9a3412;
+      background: linear-gradient(90deg, #ffedd5, #fef3c7, #ffedd5);
+      border-top: 1px solid var(--border);
+      padding: 6px 12px;
+      z-index: 40;
     }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td {
@@ -448,7 +477,7 @@
       .stat-label { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .stat-val { font-size: 14px; margin-top: 2px; }
       .stat-sub { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .toast { left: 10px; right: 10px; bottom: 10px; max-width: none; text-align: center; }
+      .toast { left: 10px; right: 10px; bottom: 38px; max-width: none; text-align: center; }
     }
 
     /* Print / Monthly PDF Layout (A4 compact ~50 rows/page, 100 rows in 2 pages) */
@@ -560,7 +589,6 @@
           <option value="asc">Old to New</option>
           <option value="desc">New to Old</option>
         </select>
-        <span id="loadingPill" class="loading-pill hidden"><span class="spinner"></span> Loading...</span>
       </div>
 
       <div id="toast" class="toast hidden no-print"></div>
@@ -576,6 +604,7 @@
       </div>
 
       <div class="table-wrap">
+        <div id="tableLoader" class="table-loader hidden no-print"><span class="spinner"></span> <span id="tableLoaderText">Loading...</span></div>
         <table>
           <thead>
             <tr>
@@ -684,6 +713,8 @@
     </div>
   </div>
 
+  <footer class="app-footer no-print">Developed by SpotNet Services</footer>
+
 <script>
   const PAGE_SIZE = 10;
   let currentMonth = new Date().toISOString().slice(0, 7);
@@ -768,12 +799,13 @@
   }
 
   function setLoading(isLoading, text = "Loading...") {
-    const pill = document.getElementById("loadingPill");
+    const loader = document.getElementById("tableLoader");
+    const txt = document.getElementById("tableLoaderText");
     if (isLoading) {
-      pill.innerHTML = `<span class="spinner"></span> ${escapeHtml(text)}`;
-      pill.classList.remove("hidden");
+      txt.textContent = text;
+      loader.classList.remove("hidden");
     } else {
-      pill.classList.add("hidden");
+      loader.classList.add("hidden");
     }
   }
 
@@ -902,7 +934,7 @@
     renderBulkBar();
 
     if (!total) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:22px;">Is month (${currentMonth}) me koi record nahi hai. "Refresh Today" ya "Load Old Month" click karein.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:22px;">Is month (${currentMonth}) me koi record nahi hai. Upar "Refresh" click karein ya doosra month select karein.</td></tr>`;
       return;
     }
 

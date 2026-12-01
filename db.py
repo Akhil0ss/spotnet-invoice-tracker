@@ -336,7 +336,7 @@ def get_analytics(month_key: str) -> dict[str, Any]:
             FROM invoices
             GROUP BY month_key
             ORDER BY month_key DESC
-            LIMIT 6
+            LIMIT 3
             """
         )
 
