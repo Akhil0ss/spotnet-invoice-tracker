@@ -544,9 +544,22 @@
         border: none !important;
         box-shadow: none !important;
         max-width: 100% !important;
+        width: 100% !important;
         padding: 0 !important;
+        margin: 0 !important;
       }
       body.printing-bill .bill-controls { display: none !important; }
+      body.printing-bill .bill-sheet {
+        width: 112mm !important;
+        max-width: 112mm !important;
+        margin: 0 auto !important;
+        font-size: 9pt !important;
+        line-height: 1.25 !important;
+      }
+      body.printing-bill .bill-top { padding: 5px 8px !important; }
+      body.printing-bill .bill-party > div { padding: 4px 7px !important; font-size: 8.5pt !important; }
+      body.printing-bill .bill-items th, body.printing-bill .bill-items td { padding: 3px 6px !important; font-size: 8.5pt !important; }
+      body.printing-bill .bill-footer { padding: 6px 8px !important; font-size: 8.5pt !important; line-height: 1.3 !important; }
     }
 
     /* SpotNet Bill Invoice Sheet (matching Bill_3_Oct-Nov.pdf) */
@@ -555,21 +568,22 @@
       color: #000;
       border: 1.5px solid #111;
       font-family: Arial, Helvetica, sans-serif;
-      font-size: 12px;
-      line-height: 1.35;
+      font-size: 11.5px;
+      line-height: 1.3;
+      width: 100%;
       max-width: 440px;
       margin: 0 auto;
     }
     .bill-top {
       display: grid;
-      grid-template-columns: 62px 1fr;
+      grid-template-columns: 58px 1fr;
       align-items: center;
-      padding: 8px 10px;
+      padding: 7px 10px;
       text-align: center;
     }
-    .bill-title { font-weight: 700; font-size: 14px; }
-    .bill-co { font-size: 15px; letter-spacing: 0.3px; margin-top: 1px; }
-    .bill-sub { font-size: 11px; margin-top: 2px; }
+    .bill-title { font-weight: 700; font-size: 13.5px; }
+    .bill-co { font-size: 14.5px; letter-spacing: 0.3px; margin-top: 1px; }
+    .bill-sub { font-size: 10.5px; margin-top: 1px; }
     .bill-bar {
       display: flex;
       justify-content: space-between;
@@ -584,27 +598,33 @@
       grid-template-columns: 1.25fr 1fr;
       border-bottom: 1.5px solid #111;
     }
-    .bill-party > div { padding: 7px 9px; font-size: 11.5px; }
+    .bill-party > div { padding: 6px 9px; font-size: 11px; }
     .bill-party > div:first-child { border-right: 1px solid #111; }
-    .bill-items { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .bill-items {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      border-bottom: 1.5px solid #111;
+    }
     .bill-items th, .bill-items td {
       border-bottom: 1px solid #111;
       border-right: 1px solid #111;
-      padding: 5px 8px;
+      padding: 4px 8px;
       background: #fff !important;
       color: #000 !important;
       white-space: normal !important;
       text-transform: none !important;
       letter-spacing: 0 !important;
     }
+    .bill-items tbody tr:last-child td { border-bottom: 1.5px solid #111; }
     .bill-items th:last-child, .bill-items td:last-child { border-right: none; text-align: right; }
     .bill-items th:nth-child(2), .bill-items td:nth-child(2) { text-align: center; width: 64px; }
     .bill-items th { font-weight: 600; text-align: center; }
     .bill-footer {
       text-align: center;
-      padding: 10px 10px 8px;
-      font-size: 11px;
-      line-height: 1.4;
+      padding: 8px 10px 7px;
+      font-size: 10.5px;
+      line-height: 1.35;
     }
     .analytics-lower-note {
       text-align: center;
@@ -812,16 +832,16 @@
   </div>
 
   <!-- Bill Options & Preview Modal -->
-  <div id="billModal" class="modal-backdrop hidden">
-    <div class="modal" style="max-width:500px;max-height:92vh;overflow-y:auto;">
+  <div id="billModal" class="modal-backdrop hidden" style="overflow-y:auto;align-items:flex-start;padding:12px;">
+    <div class="modal" style="max-width:480px;margin:auto;padding:14px;">
       <div class="bill-controls">
-        <h2 style="margin-bottom:10px;">🧾 Customer Bill — <span id="billUserLbl"></span></h2>
+        <h2 style="margin-bottom:8px;font-size:15px;">🧾 Bill — <span id="billUserLbl"></span></h2>
         <div id="billOptionsStep">
           <div class="field">
-            <label>Bill Format chunein:</label>
+            <label>Show GST Number?</label>
             <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-primary" style="flex:1;" onclick="openBillPreview(true)">With GST</button>
-              <button type="button" class="btn" style="flex:1;" onclick="openBillPreview(false)">Without GST</button>
+              <button type="button" class="btn btn-primary" style="flex:1;" onclick="openBillPreview(true)">Yes</button>
+              <button type="button" class="btn" style="flex:1;" onclick="openBillPreview(false)">No</button>
             </div>
           </div>
           <div class="field" style="margin-top:8px;">
@@ -832,10 +852,10 @@
             <button class="btn" onclick="closeBillModal()">Cancel</button>
           </div>
         </div>
-        <div id="billPreviewActions" class="hidden" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
-          <button class="btn btn-sm" onclick="backToBillOptions()">← Change GST</button>
+        <div id="billPreviewActions" class="hidden" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+          <button class="btn btn-sm" onclick="backToBillOptions()">← GST Yes/No</button>
           <div style="display:flex;gap:6px;">
-            <button class="btn btn-primary btn-sm" onclick="printSingleBill()">🖨 Print / Save PDF</button>
+            <button class="btn btn-primary btn-sm" onclick="printSingleBill()">🖨 Print / PDF</button>
             <button class="btn btn-sm" onclick="closeBillModal()">Close</button>
           </div>
         </div>
@@ -1375,9 +1395,11 @@
   }
 
   function addBillDays(isoDate, days) {
-    const d = new Date(isoDate + "T00:00:00");
-    d.setDate(d.getDate() + days);
-    return fmtBillDate(d.toISOString().slice(0, 10));
+    const [y, m, day] = isoDate.split("-").map(Number);
+    const d = new Date(y, m - 1, day + days);
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${dd}-${months[d.getMonth()]}-${String(d.getFullYear()).slice(2)}`;
   }
 
   function fmtINR(n) {
@@ -1392,7 +1414,7 @@
     const subTotal = baseAmt;
     const grandTotal = +(subTotal + prevBal).toFixed(2);
     const billDateFmt = fmtBillDate(inv.invoice_date);
-    const endDateFmt = addBillDays(inv.invoice_date, 29);
+    const endDateFmt = addBillDays(inv.invoice_date, 30);
     const custName = escapeHtml(inv.username.toUpperCase());
     const gstLine = withGst ? `<div class="bill-sub">GSTIN : 09AXIPT3509Q1ZM</div>` : "";
     const gstRows = "";
