@@ -818,24 +818,15 @@
         <h2 style="margin-bottom:10px;">🧾 Customer Bill — <span id="billUserLbl"></span></h2>
         <div id="billOptionsStep">
           <div class="field">
-            <label>GST Option chunein:</label>
+            <label>Bill Format chunein:</label>
             <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-primary" style="flex:1;" onclick="openBillPreview(true)">With GST (18%)</button>
+              <button type="button" class="btn btn-primary" style="flex:1;" onclick="openBillPreview(true)">With GST</button>
               <button type="button" class="btn" style="flex:1;" onclick="openBillPreview(false)">Without GST</button>
             </div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
-            <div class="field">
-              <label>Prev Balance (₹)</label>
-              <input id="billPrevBal" class="input" type="number" step="1" value="0" />
-            </div>
-            <div class="field">
-              <label>GST Mode (With GST par)</label>
-              <select id="billGstMode" class="select" style="width:100%;">
-                <option value="extra">+18% Extra</option>
-                <option value="included">Included in Rate</option>
-              </select>
-            </div>
+          <div class="field" style="margin-top:8px;">
+            <label>Prev Balance (₹)</label>
+            <input id="billPrevBal" class="input" type="number" step="1" value="0" />
           </div>
           <div class="modal-actions">
             <button class="btn" onclick="closeBillModal()">Cancel</button>
@@ -1396,35 +1387,15 @@
   function openBillPreview(withGst) {
     if (!currentBillInvoice) return;
     const inv = currentBillInvoice;
-    const rawRate = Number(inv.custom_rate || 0);
+    const baseAmt = Number(inv.custom_rate || 0);
     const prevBal = Number(document.getElementById("billPrevBal").value || 0);
-    const gstMode = document.getElementById("billGstMode").value;
-
-    let baseAmt = rawRate;
-    let cgst = 0;
-    let sgst = 0;
-    let subTotal = rawRate;
-    if (withGst) {
-      if (gstMode === "included") {
-        baseAmt = +(rawRate / 1.18).toFixed(2);
-        cgst = +((rawRate - baseAmt) / 2).toFixed(2);
-        sgst = +(rawRate - baseAmt - cgst).toFixed(2);
-        subTotal = rawRate;
-      } else {
-        cgst = +(rawRate * 0.09).toFixed(2);
-        sgst = +(rawRate * 0.09).toFixed(2);
-        subTotal = +(rawRate + cgst + sgst).toFixed(2);
-      }
-    }
+    const subTotal = baseAmt;
     const grandTotal = +(subTotal + prevBal).toFixed(2);
     const billDateFmt = fmtBillDate(inv.invoice_date);
     const endDateFmt = addBillDays(inv.invoice_date, 29);
     const custName = escapeHtml(inv.username.toUpperCase());
     const gstLine = withGst ? `<div class="bill-sub">GSTIN : 09AXIPT3509Q1ZM</div>` : "";
-    const gstRows = withGst ? `
-      <tr><td>CGST (9%)</td><td></td><td>${fmtINR(cgst)}</td></tr>
-      <tr><td>SGST (9%)</td><td></td><td>${fmtINR(sgst)}</td></tr>
-    ` : "";
+    const gstRows = "";
 
     document.getElementById("billSheetWrap").innerHTML = `
       <div class="bill-sheet">
