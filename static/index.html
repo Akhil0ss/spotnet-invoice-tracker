@@ -513,21 +513,23 @@
       .th-full { display: none; }
       .th-short { display: inline; }
       .filters {
-        display: grid;
-        grid-template-columns: 78px 46px 1fr 1fr 1fr;
+        display: flex;
+        flex-wrap: nowrap;
         gap: 3px;
         padding: 5px;
         margin-bottom: 8px;
         align-items: center;
       }
       .filters label { display: none; }
-      #monthPicker, #searchInput, #statusFilter, #dateRangeFilter, #sortOrder {
-        width: 100%;
+      #monthPicker { flex: 0 0 92px; width: 92px; padding: 5px 3px; font-size: 10px; }
+      #searchInput { flex: 1 1 52px; min-width: 48px; width: auto; padding: 5px 5px; font-size: 10px; }
+      #statusFilter, #dateRangeFilter, #sortOrder {
+        flex: 0 1 auto;
+        width: auto;
         min-width: 0;
         padding: 5px 2px;
         font-size: 10px;
       }
-      #searchInput { padding: 5px 5px; }
       .table-wrap { overflow-x: hidden; }
       .table-wrap table { width: 100%; table-layout: auto; font-size: 11px; }
       .table-wrap th, .table-wrap td { padding: 5px 4px; font-size: 11px; }
@@ -787,20 +789,20 @@
       <div class="filters no-print">
         <label style="font-size:12px;color:var(--muted);">Month:</label>
         <input id="monthPicker" class="input" type="month" />
-        <input id="searchInput" class="input" type="text" placeholder="Search username..." style="flex:1;min-width:160px;" />
+        <input id="searchInput" class="input" type="text" placeholder="Search..." style="flex:1;min-width:160px;" />
         <select id="statusFilter" class="select">
-          <option value="all">All Status</option>
-          <option value="paid">Paid Only</option>
-          <option value="unpaid">Unpaid Only</option>
+          <option value="all">All</option>
+          <option value="paid">Paid</option>
+          <option value="unpaid">Unpaid</option>
         </select>
         <select id="dateRangeFilter" class="select">
-          <option value="month">Full Month</option>
+          <option value="month">Month</option>
           <option value="today">Today</option>
-          <option value="week">This Week</option>
+          <option value="week">Week</option>
         </select>
         <select id="sortOrder" class="select">
-          <option value="asc">Old to New</option>
-          <option value="desc">New to Old</option>
+          <option value="asc">Old → New</option>
+          <option value="desc">New → Old</option>
         </select>
       </div>
 
