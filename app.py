@@ -249,6 +249,22 @@ async def vercel_cron_sync(request: Request) -> dict[str, Any]:
 
 
 # --- Protected Invoice & Sync Endpoints ---
+def get_bill_profile() -> dict[str, str]:
+    values = dotenv_values(ENV_PATH) if ENV_PATH.exists() else {}
+    def _v(key: str, default: str = "") -> str:
+        return (values.get(key) or os.getenv(key) or default).strip()
+    return {
+        "company": _v("BILL_COMPANY", "SPOTNET SERVICES"),
+        "mobile": _v("BILL_MOBILE"),
+        "address": _v("BILL_ADDRESS"),
+        "gstin": _v("BILL_GSTIN"),
+        "bank_ac": _v("BILL_BANK_AC"),
+        "bank_ifsc": _v("BILL_BANK_IFSC"),
+        "bank_name": _v("BILL_BANK_NAME"),
+        "upi": _v("BILL_UPI"),
+    }
+
+
 @app.get("/api/invoices", dependencies=[Depends(require_auth)])
 def list_invoices(
     month: str = "",
@@ -261,7 +277,7 @@ def list_invoices(
     include_analytics: bool = True,
 ) -> dict[str, Any]:
     target_month = month or datetime.now(IST).strftime("%Y-%m")
-    return db.get_invoices_page(
+    res = db.get_invoices_page(
         month_key=target_month,
         search=search,
         status=status,
@@ -271,6 +287,9 @@ def list_invoices(
         page_size=page_size,
         include_analytics=include_analytics,
     )
+    if include_analytics:
+        res["bill_profile"] = get_bill_profile()
+    return res
 
 
 @app.get("/api/analytics", dependencies=[Depends(require_auth)])

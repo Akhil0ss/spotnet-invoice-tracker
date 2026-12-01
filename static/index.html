@@ -413,6 +413,15 @@
       line-height: 1;
     }
     .modal-close:hover { background: #fed7aa; border-color: var(--orange); }
+    .modal-square {
+      max-width: 260px !important;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: center;
+      padding: 22px 18px !important;
+    }
     .field { margin-bottom: 10px; }
     .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
     .field input { width: 100%; }
@@ -865,18 +874,16 @@
   </div>
 
   <!-- Bill Options & Preview Modal -->
-  <div id="billModal" class="modal-backdrop hidden" style="overflow-y:auto;align-items:flex-start;padding:12px;">
-    <div class="modal" style="max-width:480px;margin:auto;padding:14px;">
+  <div id="billModal" class="modal-backdrop hidden" style="overflow-y:auto;align-items:center;padding:12px;">
+    <div id="billModalCard" class="modal modal-square" style="margin:auto;">
       <button class="modal-close bill-controls" title="Close" onclick="closeBillModal()">✕</button>
       <div class="bill-controls">
-        <h2 style="margin-bottom:8px;font-size:15px;">🧾 Bill — <span id="billUserLbl"></span></h2>
         <div id="billOptionsStep">
-          <div class="field">
-            <label>Show GST Number?</label>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-primary" style="flex:1;" onclick="openBillPreview(true)">Yes</button>
-              <button type="button" class="btn" style="flex:1;" onclick="openBillPreview(false)">No</button>
-            </div>
+          <div style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:6px;" id="billUserLbl"></div>
+          <div style="font-size:16px;font-weight:700;color:var(--orange-dark);margin-bottom:16px;">Show GST Number?</div>
+          <div style="display:flex;gap:10px;justify-content:center;">
+            <button type="button" class="btn btn-primary" style="min-width:84px;padding:8px 14px;" onclick="openBillPreview(true)">Yes</button>
+            <button type="button" class="btn" style="min-width:84px;padding:8px 14px;" onclick="openBillPreview(false)">No</button>
           </div>
         </div>
         <div id="billPreviewActions" class="hidden" style="display:flex;justify-content:flex-start;align-items:center;margin-bottom:8px;gap:8px;">
@@ -938,6 +945,7 @@
   let pageRows = [];
   let totalRows = 0;
   let totalPages = 1;
+  let billProfile = {};
   let pendingConfirmId = null;
   let selectedIds = new Set();
   let bulkConfirmTarget = null;
@@ -1084,7 +1092,7 @@
         sort,
         page: String(targetPage),
         page_size: String(PAGE_SIZE),
-        include_analytics: includeAnalytics || activeTab === "analytics" ? "true" : "false",
+        include_analytics: (includeAnalytics || activeTab === "analytics" || !billProfile.company) ? "true" : "false",
       });
       const res = await api(`/api/invoices?${params}`);
       const data = await res.json();
@@ -1096,6 +1104,9 @@
       currentPage = data.page || 1;
       saveViewState();
 
+      if (data.bill_profile) {
+        billProfile = data.bill_profile;
+      }
       if (data.analytics) {
         renderAnalytics(data.analytics);
         updatePrintHeader(data.month, data.analytics);
@@ -1410,6 +1421,22 @@
 
   let currentBillInvoice = null;
 
+  function _setBillModalMode(isPreview) {
+    const backdrop = document.getElementById("billModal");
+    const card = document.getElementById("billModalCard");
+    if (isPreview) {
+      backdrop.style.alignItems = "flex-start";
+      card.classList.remove("modal-square");
+      card.style.maxWidth = "480px";
+      card.style.padding = "14px";
+    } else {
+      backdrop.style.alignItems = "center";
+      card.classList.add("modal-square");
+      card.style.maxWidth = "";
+      card.style.padding = "";
+    }
+  }
+
   function openBillOptions(invoiceId, username) {
     const row = pageRows.find((r) => r.id === invoiceId);
     if (!row) return;
@@ -1419,6 +1446,7 @@
     document.getElementById("billPreviewActions").classList.add("hidden");
     document.getElementById("billPreviewActions").style.display = "none";
     document.getElementById("billSheetWrap").classList.add("hidden");
+    _setBillModalMode(false);
     document.getElementById("billModal").classList.remove("hidden");
   }
 
@@ -1427,6 +1455,7 @@
     document.getElementById("billPreviewActions").classList.add("hidden");
     document.getElementById("billPreviewActions").style.display = "none";
     document.getElementById("billSheetWrap").classList.add("hidden");
+    _setBillModalMode(false);
   }
 
   function closeBillModal() {
@@ -1490,6 +1519,7 @@
   function openBillPreview(withGst) {
     if (!currentBillInvoice) return;
     const inv = currentBillInvoice;
+    const bp = billProfile || {};
     const baseAmt = Number(inv.custom_rate || 0);
     const prevBal = 0;
     const subTotal = baseAmt;
@@ -1501,8 +1531,14 @@
       ? `<div>${escapeHtml(inv.bill_address).replace(/\n/g, "<br>")}</div>`
       : `<div>Username : ${escapeHtml(inv.username)}</div>`;
     const phoneHtml = inv.bill_phone ? `<div>Mobile No : ${escapeHtml(inv.bill_phone)}</div>` : "";
-    const gstLine = withGst ? `<div class="bill-sub">GSTIN : 09AXIPT3509Q1ZM</div>` : "";
-    const gstRows = "";
+    const coName = escapeHtml(bp.company || "SPOTNET SERVICES");
+    const coMobile = bp.mobile ? `<div class="bill-sub">Mobile No : ${escapeHtml(bp.mobile)}</div>` : "";
+    const coAddr = bp.address ? `<div class="bill-sub">${escapeHtml(bp.address)}</div>` : "";
+    const gstLine = withGst && bp.gstin ? `<div class="bill-sub">GSTIN : ${escapeHtml(bp.gstin)}</div>` : "";
+    const acLine = bp.bank_ac ? `<div>Ac Number - ${escapeHtml(bp.bank_ac)}</div>` : "";
+    const ifscLine = bp.bank_ifsc ? `<div>IFSC - ${escapeHtml(bp.bank_ifsc)}</div>` : "";
+    const bankLine = bp.bank_name ? `<div>${escapeHtml(bp.bank_name)}</div>` : "";
+    const upiLine = bp.upi ? `<div style="margin:8px 0;">UPI - ${escapeHtml(bp.upi)}</div>` : "";
 
     document.getElementById("billSheetWrap").innerHTML = `
       <div class="bill-sheet">
@@ -1510,9 +1546,9 @@
           <div><img src="/static/spotnet-logo.png" alt="SpotNet Services" style="width:54px;height:54px;object-fit:contain;" /></div>
           <div>
             <div class="bill-title">Bill Invoice</div>
-            <div class="bill-co">SPOTNET SERVICES</div>
-            <div class="bill-sub">Mobile No : 9140225588</div>
-            <div class="bill-sub">Ward No. 11, Indira Nagar, Domariyaganj, Uttar Pradesh 272189</div>
+            <div class="bill-co">${coName}</div>
+            ${coMobile}
+            ${coAddr}
             ${gstLine}
           </div>
         </div>
@@ -1528,7 +1564,7 @@
           </div>
           <div>
             <div>B.No.: ${escapeHtml(inv.jaze_invoice_id)}</div>
-            <div style="margin-top:4px;">Date : ${billDateFmt} to ${endDateFmt}</div>
+            <div style="margin-top:4px;">Validity : ${billDateFmt} to ${endDateFmt}</div>
           </div>
         </div>
         <table class="bill-items">
@@ -1541,23 +1577,23 @@
               <td style="padding-bottom:24px;">1</td>
               <td style="padding-bottom:24px;">${fmtINR(baseAmt)}</td>
             </tr>
-            ${gstRows}
             <tr><td><strong>Total</strong></td><td></td><td>${fmtINR(subTotal)}</td></tr>
             <tr><td>Prev Balance</td><td></td><td>${fmtINR(prevBal)}</td></tr>
             <tr><td><strong>Total Amount</strong></td><td></td><td><strong>${fmtINR(grandTotal)}</strong></td></tr>
           </tbody>
         </table>
         <div class="bill-footer">
-          <div>SPOTNET SERVICES</div>
-          <div>Ac Number - 39968535449</div>
-          <div>IFSC - SBIN0005956</div>
-          <div>State Bank of India, Domariyaganj</div>
-          <div style="margin:8px 0;">UPI - 9120909501</div>
+          <div>${coName}</div>
+          ${acLine}
+          ${ifscLine}
+          ${bankLine}
+          ${upiLine}
           <div>This is a computer generated bill it does not require any signature/stamp</div>
           <div style="margin-top:8px;">Sent on : ${billDateFmt}</div>
         </div>
       </div>
     `;
+    _setBillModalMode(true);
     document.getElementById("billOptionsStep").classList.add("hidden");
     document.getElementById("billPreviewActions").classList.remove("hidden");
     document.getElementById("billPreviewActions").style.display = "flex";
