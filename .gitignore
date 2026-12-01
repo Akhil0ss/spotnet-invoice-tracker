@@ -3,3 +3,6 @@
 __pycache__/
 *.db
 *.log
+
+.vercel
+.env*

@@ -378,8 +378,8 @@
       .th-full { display: none; }
       .th-short { display: inline; }
       .filters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; padding: 7px; margin-bottom: 8px; }
-      .filters label, #monthPicker { display: none; }
-      #monthSelect { grid-column: span 2; width: 100%; padding: 6px 4px; font-size: 11px; }
+      .filters label { display: none; }
+      #monthPicker { grid-column: span 2; width: 100%; min-width: 0; padding: 6px 4px; font-size: 11px; }
       #searchInput { grid-column: span 4; width: 100%; min-width: 0; padding: 6px 8px; font-size: 11px; }
       #statusFilter, #dateRangeFilter, #sortOrder { grid-column: span 2; width: 100%; min-width: 0; padding: 6px 4px; font-size: 11px; }
       .table-wrap { overflow-x: hidden; }
@@ -469,7 +469,7 @@
       <h1>🔒 SpotNet Services</h1>
       <p>Monthly Invoices kholne ke liye PIN daalein</p>
       <form id="pinForm">
-        <input id="pinInput" class="pin-input" type="password" inputmode="numeric" placeholder="••••" autofocus required />
+        <input id="pinInput" class="pin-input" type="password" inputmode="text" placeholder="Enter PIN" autofocus required />
         <div id="pinError" class="pin-error"></div>
         <button class="btn btn-primary" style="width:100%;padding:10px;" type="submit">Unlock</button>
       </form>
@@ -498,8 +498,7 @@
         </div>
       </div>
       <div class="actions">
-        <button class="btn btn-primary" data-tip="Refresh Today" title="Refresh Today" onclick="syncToday()">↻<span class="btn-label"> Today</span></button>
-        <button class="btn" data-tip="Load Old Month" title="Load Old Month" onclick="fetchSelectedMonth()">⬇<span class="btn-label"> Old Month</span></button>
+        <button class="btn btn-primary" data-tip="Refresh" title="Refresh" onclick="syncMonth(currentMonth)">↻<span class="btn-label"> Refresh</span></button>
         <button class="btn btn-green" data-tip="Export Excel" title="Export Excel" onclick="exportExcel()">📊<span class="btn-label"> Excel</span></button>
         <button class="btn" data-tip="Print / PDF" title="Print / PDF" onclick="printFullMonth()">🖨<span class="btn-label"> PDF</span></button>
         <button class="btn" data-tip="Add Entry" title="Add Entry" onclick="openManualModal()">➕<span class="btn-label"> Add</span></button>
@@ -513,7 +512,6 @@
       <div class="filters no-print">
         <label style="font-size:12px;color:var(--muted);">Month:</label>
         <input id="monthPicker" class="input" type="month" />
-        <select id="monthSelect" class="select"></select>
         <input id="searchInput" class="input" type="text" placeholder="Search username..." style="flex:1;min-width:160px;" />
         <select id="statusFilter" class="select">
           <option value="all">All Status</option>
@@ -635,7 +633,7 @@
       </div>
       <div class="field">
         <label>Change App PIN (optional)</label>
-        <input id="newPinInput" class="input" type="password" inputmode="numeric" placeholder="Naya PIN daalein" />
+        <input id="newPinInput" class="input" type="password" inputmode="text" placeholder="Naya PIN daalein" />
       </div>
       <div id="settingsMsg" style="font-size:12px;color:var(--yellow);min-height:18px;"></div>
       <div class="modal-actions">
@@ -717,18 +715,9 @@
   async function showApp() {
     document.getElementById("lockScreen").classList.add("hidden");
     document.getElementById("appShell").classList.remove("hidden");
-    await loadData(true);
-    api("/api/invoices/sync", { method: "POST", body: JSON.stringify({}) })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d && d.inserted > 0) {
-          showToast(`${d.inserted} naye records add hue`);
-          loadData(false);
-        } else if (d && d.synced_at) {
-          showToast(`Latest data ready (${d.synced_at})`);
-        }
-      })
-      .catch(() => {});
+    document.getElementById("monthPicker").value = currentMonth;
+    await loadData(false);
+    await syncMonth(currentMonth, true);
   }
 
   document.getElementById("pinForm").addEventListener("submit", async (e) => {
@@ -788,15 +777,6 @@
   }
 
   function renderMonths(months, active) {
-    const sel = document.getElementById("monthSelect");
-    sel.innerHTML = "";
-    months.forEach((m) => {
-      const opt = document.createElement("option");
-      opt.value = m;
-      opt.textContent = m;
-      if (m === active) opt.selected = true;
-      sel.appendChild(opt);
-    });
     document.getElementById("monthPicker").value = active;
   }
 
@@ -1043,24 +1023,21 @@
     loadData(false);
   }
 
-  async function syncToday() {
-    showToast("Refreshing today's records...");
-    const res = await api("/api/invoices/sync", { method: "POST", body: JSON.stringify({}) });
-    const data = await res.json();
-    showToast(`Updated: ${data.inserted || 0} naye records add hue`);
-    loadData(false);
-  }
-
-  async function fetchSelectedMonth() {
-    showToast(`Loading ${currentMonth} records...`);
-    const res = await api("/api/invoices/sync", {
-      method: "POST",
-      body: JSON.stringify({ month: currentMonth }),
-    });
-    const data = await res.json();
-    showToast(`${currentMonth}: ${data.inserted || 0} naye records load hue`);
-    currentPage = 1;
-    loadData(false);
+  async function syncMonth(month, quiet = false) {
+    if (!quiet) showToast(`Loading ${month} latest data...`);
+    try {
+      const res = await api("/api/invoices/sync", {
+        method: "POST",
+        body: JSON.stringify({ month }),
+      });
+      const data = await res.json();
+      if (data && data.inserted > 0) {
+        showToast(`${month}: ${data.inserted} naye records add hue`);
+      } else if (!quiet) {
+        showToast(`${month}: Latest data ready`);
+      }
+      await loadData(false);
+    } catch (_) {}
   }
 
   function exportExcel() {
@@ -1128,11 +1105,14 @@
     loadData(false);
   }
 
-  document.getElementById("monthPicker").addEventListener("change", (e) => {
-    if (e.target.value) { currentMonth = e.target.value; currentPage = 1; selectedIds.clear(); loadData(false); }
-  });
-  document.getElementById("monthSelect").addEventListener("change", (e) => {
-    currentMonth = e.target.value; currentPage = 1; selectedIds.clear(); loadData(false);
+  document.getElementById("monthPicker").addEventListener("change", async (e) => {
+    if (e.target.value) {
+      currentMonth = e.target.value;
+      currentPage = 1;
+      selectedIds.clear();
+      await loadData(false);
+      await syncMonth(currentMonth);
+    }
   });
   document.getElementById("searchInput").addEventListener("input", () => { currentPage = 1; loadData(false); });
   document.getElementById("statusFilter").addEventListener("change", () => { currentPage = 1; loadData(false); });
