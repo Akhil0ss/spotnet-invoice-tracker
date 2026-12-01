@@ -119,7 +119,7 @@ async def run_sync_range(
         return {**res, "inserted": 0, "skipped": 0, "synced_at": now_str}
 
     inserted, skipped = db.upsert_invoices(res["items"])
-    msg = f"{res['message']} — {inserted} naye add hue, {skipped} already present."
+    msg = f"{res['message']} — {inserted} added, {skipped} already present."
     db.set_setting("last_sync_status", "ok")
     db.set_setting("last_sync_message", msg)
     return {
@@ -235,7 +235,7 @@ def auth_status(request: Request) -> dict[str, Any]:
 @app.post("/api/auth/login")
 def auth_login(body: PinLoginRequest, response: Response) -> dict[str, Any]:
     if not check_app_pin(body.pin):
-        raise HTTPException(status_code=401, detail="Galat PIN. Dobara try karein.")
+        raise HTTPException(status_code=401, detail="Invalid PIN. Please try again.")
     ttl = 60 * 60 * 24 * 7
     token = _sign_session(int(time.time()) + ttl)
     response.set_cookie(
@@ -443,7 +443,7 @@ async def test_jaze() -> dict[str, Any]:
 def save_env_settings(body: EnvConfigRequest) -> dict[str, Any]:
     new_pin = body.new_pin.strip()
     if not new_pin:
-        return {"ok": False, "message": "Naya PIN daalein."}
+        return {"ok": False, "message": "Please enter a new PIN."}
 
     pin_hash = hash_pin(new_pin)
     db.set_setting("app_pin_hash", pin_hash)
@@ -451,7 +451,7 @@ def save_env_settings(body: EnvConfigRequest) -> dict[str, Any]:
     if IS_VERCEL:
         return {
             "ok": True,
-            "message": "Naya PIN secure hash me save ho gaya (Vercel Env dashboard se manual update hota hai).",
+            "message": "New PIN saved securely as a hash.",
         }
 
     if ENV_PATH.exists():
@@ -460,7 +460,7 @@ def save_env_settings(body: EnvConfigRequest) -> dict[str, Any]:
         existing_dict["APP_PIN_HASH"] = pin_hash
         lines = [f"{k}={v}" for k, v in existing_dict.items()]
         ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return {"ok": True, "message": "Naya PIN secure hash me local .env aur DB me save ho gaya!"}
+    return {"ok": True, "message": "New PIN saved securely as a hash in .env and DB!"}
 
 
 @app.get("/api/export/excel", dependencies=[Depends(require_auth)])

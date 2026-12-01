@@ -514,7 +514,7 @@
       .th-short { display: inline; }
       .filters {
         display: grid;
-        grid-template-columns: 82px minmax(52px, 1fr) 54px 58px 56px;
+        grid-template-columns: 78px 46px 1fr 1fr 1fr;
         gap: 3px;
         padding: 5px;
         margin-bottom: 8px;
@@ -743,7 +743,7 @@
   <div id="lockScreen" class="lock-screen hidden">
     <div class="lock-card">
       <h1>🔒 SpotNet Services</h1>
-      <p>Monthly Invoices kholne ke liye PIN daalein</p>
+      <p>Enter PIN to unlock Monthly Invoices</p>
       <form id="pinForm">
         <input id="pinInput" class="pin-input" type="password" inputmode="text" placeholder="Enter PIN" autofocus required />
         <div id="pinError" class="pin-error"></div>
@@ -909,11 +909,11 @@
       <h2>⚙ Settings</h2>
       <div class="field">
         <label>New PIN</label>
-        <input id="newPinInput" class="input" type="password" inputmode="text" placeholder="Naya PIN daalein" />
+        <input id="newPinInput" class="input" type="password" inputmode="text" placeholder="Enter new PIN" />
       </div>
       <div class="field">
         <label>Confirm New PIN</label>
-        <input id="confirmPinInput" class="input" type="password" inputmode="text" placeholder="Dobara wahi PIN daalein" />
+        <input id="confirmPinInput" class="input" type="password" inputmode="text" placeholder="Re-enter new PIN" />
       </div>
       <div id="settingsMsg" style="font-size:12px;color:var(--orange-dark);min-height:18px;"></div>
       <div class="modal-actions">
@@ -937,7 +937,7 @@
       </div>
       <div class="field">
         <label>Rate / Price (₹) — optional</label>
-        <input id="manualRate" class="input" type="number" step="0.01" placeholder="Blank chhodne par purana rate lag jayega" />
+        <input id="manualRate" class="input" type="number" step="0.01" placeholder="Auto-filled from saved rate if blank" />
       </div>
       <div class="modal-actions">
         <button class="btn btn-primary" onclick="saveManualInvoice()">Add</button>
@@ -997,10 +997,10 @@
       <button class="modal-close" title="Close" onclick="closeModal('rateScopeModal')">✕</button>
       <h2 style="margin:0 24px 8px 0;font-size:16px;">↻ Apply Rate</h2>
       <div id="rsDetails" style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px;"></div>
-      <p style="font-size:12px;color:var(--muted);margin:0 0 14px;">Yeh rate kis par apply karna hai?</p>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 14px;">Where should this rate be applied?</p>
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <button type="button" class="btn" style="padding:9px;" onclick="confirmRateScope('this_only')">Sirf Current Month (<span id="rsMonthLbl"></span>)</button>
-        <button type="button" class="btn btn-primary" style="padding:9px;" onclick="confirmRateScope('all_months')">All Months (Past + Future)</button>
+        <button type="button" class="btn" style="padding:9px;" onclick="confirmRateScope('this_only')">Current Month Only (<span id="rsMonthLbl"></span>)</button>
+        <button type="button" class="btn btn-primary" style="padding:9px;" onclick="confirmRateScope('all_months')">All Months (Past &amp; Future)</button>
       </div>
     </div>
   </div>
@@ -1011,7 +1011,7 @@
       <button class="modal-close" title="Close" onclick="closeModal('yearEndModal')">✕</button>
       <h2>⚠ Year-End Backup (<span id="yeYearLbl"></span>)</h2>
       <p style="font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.45;">
-        31 December ke baad purane saal ke invoices DB se clean kiye ja sakte hain (sabhi users ke <strong>Custom Rates safe rahenge</strong>). Pehle poora saal PDF export kar lein:
+        Previous year invoices can be cleared after Dec 31 (all customer <strong>Rate / Price</strong> settings will stay preserved). Please export the full year PDF first:
       </p>
       <div id="yeMsg" style="font-size:12px;color:var(--orange-dark);min-height:18px;margin-bottom:8px;"></div>
       <div class="modal-actions" style="flex-wrap:wrap;justify-content:flex-start;">
@@ -1132,7 +1132,7 @@
       showApp();
     } else {
       const data = await res.json().catch(() => ({}));
-      errEl.textContent = data.detail || "Galat PIN";
+      errEl.textContent = data.detail || "Invalid PIN";
     }
   });
 
@@ -1208,8 +1208,8 @@
     if (!rowsToRender.length) {
       const hasFilter = document.getElementById("searchInput").value.trim() || document.getElementById("statusFilter").value !== "all" || document.getElementById("dateRangeFilter").value !== "month";
       const emptyMsg = hasFilter
-        ? `🔍 Is filter/search ke liye ${escapeHtml(currentMonth)} me koi record nahi mila.`
-        : `📭 ${escapeHtml(currentMonth)} me abhi tak koi invoice generate nahi hua hai.`;
+        ? `🔍 No matching records found for ${escapeHtml(currentMonth)}.`
+        : `📭 No invoices generated yet for ${escapeHtml(currentMonth)}.`;
       tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px 12px;white-space:normal;font-weight:600;">${emptyMsg}</td></tr>`;
       return;
     }
@@ -1387,7 +1387,7 @@
 
   function openRateScopeModal(id, username, val) {
     if (val === "" || isNaN(parseFloat(val))) {
-      showToast("Pehle Rate / Price number daalein");
+      showToast("Please enter a rate first");
       return;
     }
     pendingRateScope = { id, username, rate: parseFloat(val) };
@@ -1411,8 +1411,8 @@
     });
     showToast(
       scope === "all_months"
-        ? `${username}: ₹${rate} All Months par apply hua`
-        : `${username}: ₹${rate} sirf ${currentMonth} par set hua`
+        ? `${username}: ₹${rate} applied to all months`
+        : `${username}: ₹${rate} set for ${currentMonth} only`
     );
     loadData(true);
   }
@@ -1436,10 +1436,10 @@
       const data = await res.json();
       localStorage.setItem("sn_last_sync_ms", String(Date.now()));
       if (data && data.inserted > 0) {
-        showToast(`${data.inserted} naye records add hue`);
+        showToast(`${data.inserted} new record(s) added`);
         await loadData(true);
       } else if (!quiet) {
-        showToast("Latest data ready");
+        showToast("Latest data is up to date");
       }
     } catch (_) {
     } finally {
@@ -1495,7 +1495,7 @@
       body: JSON.stringify({ year: yr }),
     });
     const data = await res.json();
-    document.getElementById("yeMsg").textContent = `${yr} ke ${data.deleted} records clean ho gaye (User rates safe hain).`;
+    document.getElementById("yeMsg").textContent = `Cleared ${data.deleted} records for ${yr} (customer rates preserved).`;
     loadData(true);
   }
 
@@ -1543,8 +1543,8 @@
     document.getElementById("ysPaid").textContent = `₹${yrPaid.toLocaleString("en-IN")}`;
 
     document.getElementById("missingRateNote").textContent = a.missing_rate_count
-      ? `⚠ ${a.missing_rate_count} entry me Rate / Price set karna baaki hai.`
-      : "Saari entries me Rate / Price set hai.";
+      ? `⚠ ${a.missing_rate_count} entry(s) pending Rate / Price.`
+      : "All entries have Rate / Price set.";
 
     const nonZeroAmtMonths = a.trend.filter((t) => Number(t.total_amount || 0) > 0).length;
     const effectiveMetric = trendMetric === "auto" ? (nonZeroAmtMonths >= 2 ? "amount" : "count") : trendMetric;
@@ -1683,7 +1683,7 @@
       showToast(`${billToUsername}: Bill To saved`);
       loadData(false);
     } else {
-      document.getElementById("btMsg").textContent = "Save nahi hua, dobara try karein.";
+      document.getElementById("btMsg").textContent = "Failed to save. Please try again.";
     }
   }
 
@@ -1795,11 +1795,11 @@
     const newPin = document.getElementById("newPinInput").value.trim();
     const confirmPin = document.getElementById("confirmPinInput").value.trim();
     if (!newPin) {
-      document.getElementById("settingsMsg").textContent = "Naya PIN daalein.";
+      document.getElementById("settingsMsg").textContent = "Please enter a new PIN.";
       return;
     }
     if (newPin !== confirmPin) {
-      document.getElementById("settingsMsg").textContent = "Dono PIN match nahi kar rahe!";
+      document.getElementById("settingsMsg").textContent = "PINs do not match!";
       return;
     }
     const res = await api("/api/settings/env", {

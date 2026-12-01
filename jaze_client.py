@@ -171,7 +171,7 @@ async def test_connection() -> dict[str, Any]:
     if not cfg["api_token"] or not cfg["api_key"]:
         return {
             "ok": False,
-            "message": "API Token aur API Key .env file me set nahi hain.",
+            "message": "API Token and API Key are not configured in .env.",
         }
 
     candidates = [cfg["endpoint"]] if cfg["endpoint"] else DEFAULT_CANDIDATE_ENDPOINTS
@@ -194,7 +194,7 @@ async def test_connection() -> dict[str, Any]:
                     return {
                         "ok": False,
                         "status": resp.status_code,
-                        "message": "Authentication failed (401/403). API Token ya Key check karein.",
+                        "message": "Authentication failed (401/403). Please check your API Token or Key.",
                     }
                 last_detail = resp.text[:200]
             except httpx.HTTPError as exc:
@@ -214,7 +214,7 @@ async def fetch_invoices(start_date: str | None = None, end_date: str | None = N
         return {
             "ok": False,
             "items": [],
-            "message": "JAZE_API_TOKEN aur JAZE_API_KEY .env me configured nahi hain.",
+            "message": "JAZE_API_TOKEN and JAZE_API_KEY are not configured.",
         }
 
     candidates = [cfg["endpoint"]] if cfg["endpoint"] else DEFAULT_CANDIDATE_ENDPOINTS
@@ -250,7 +250,7 @@ async def fetch_invoices(start_date: str | None = None, end_date: str | None = N
                     return {
                         "ok": False,
                         "items": [],
-                        "message": "Jaze API Auth failed (401/403). Token/Key verify karein.",
+                        "message": "Jaze API authentication failed (401/403).",
                     }
                 if resp.status_code != 200:
                     continue
@@ -280,5 +280,5 @@ async def fetch_invoices(start_date: str | None = None, end_date: str | None = N
     return {
         "ok": False,
         "items": [],
-        "message": "Jaze invoice endpoint se valid JSON response nahi mila.",
+        "message": "Could not retrieve a valid JSON response from the Jaze invoice endpoint.",
     }
