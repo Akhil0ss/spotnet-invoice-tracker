@@ -1255,6 +1255,20 @@
       currentPage = 1;
       selectedIds.clear();
       await loadData(false);
+      if (allRows.length === 0 && !document.getElementById("searchInput").value.trim() && document.getElementById("statusFilter").value === "all") {
+        setLoading(true, `Fetching ${currentMonth}...`);
+        try {
+          const res = await api("/api/invoices/sync", { method: "POST", body: JSON.stringify({ month: currentMonth }) });
+          const d = await res.json();
+          if (d && d.inserted > 0) {
+            showToast(`${currentMonth}: ${d.inserted} records loaded`);
+            await loadData(false);
+          }
+        } catch (_) {
+        } finally {
+          setLoading(false);
+        }
+      }
     }
   });
   document.getElementById("searchInput").addEventListener("input", () => { currentPage = 1; loadData(false); });
