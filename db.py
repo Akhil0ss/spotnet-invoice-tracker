@@ -262,11 +262,15 @@ def upsert_invoices(items: list[dict[str, Any]]) -> tuple[int, int]:
 
 
 def update_custom_rate(
-    invoice_id: int, rate: float | None, apply_to_all_months: bool = False
+    invoice_id: int,
+    rate: float | None,
+    apply_to_all_months: bool = False,
+    scope: str = "default",
 ) -> dict[str, Any] | None:
-    """Update custom_rate on the invoice, persist for future months, and backfill old records."""
+    """Update custom_rate on the invoice with explicit scope (this_only, default, all_months)."""
     ensure_init()
     now_str = now_ist_iso()
+    effective_scope = "all_months" if apply_to_all_months else scope
     with get_conn() as db:
         row = db.fetchone("SELECT * FROM invoices WHERE id = ?", (invoice_id,))
         if not row:
@@ -275,7 +279,7 @@ def update_custom_rate(
         username = row["username"]
         db.execute("UPDATE invoices SET custom_rate = ? WHERE id = ?", (rate, invoice_id))
 
-        if rate is not None:
+        if rate is not None and effective_scope != "this_only":
             db.execute(
                 """
                 INSERT INTO user_rates (username, custom_rate, updated_at) VALUES (?, ?, ?)
@@ -285,7 +289,7 @@ def update_custom_rate(
                 """,
                 (username, rate, now_str),
             )
-            if apply_to_all_months:
+            if effective_scope == "all_months":
                 db.execute(
                     "UPDATE invoices SET custom_rate = ? WHERE username = ?",
                     (rate, username),

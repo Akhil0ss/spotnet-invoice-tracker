@@ -179,6 +179,7 @@ class PinLoginRequest(BaseModel):
 class RateUpdateRequest(BaseModel):
     custom_rate: float | None
     apply_to_all_months: bool = False
+    scope: str = "default"
 
 
 class PaidUpdateRequest(BaseModel):
@@ -379,7 +380,10 @@ def add_manual_invoice(body: ManualInvoiceRequest) -> dict[str, Any]:
 @app.patch("/api/invoices/{invoice_id}/rate", dependencies=[Depends(require_auth)])
 def patch_rate(invoice_id: int, body: RateUpdateRequest) -> dict[str, Any]:
     updated = db.update_custom_rate(
-        invoice_id, body.custom_rate, apply_to_all_months=body.apply_to_all_months
+        invoice_id,
+        body.custom_rate,
+        apply_to_all_months=body.apply_to_all_months,
+        scope=body.scope,
     )
     if not updated:
         raise HTTPException(status_code=404, detail="Invoice not found")
