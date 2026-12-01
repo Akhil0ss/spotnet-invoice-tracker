@@ -475,15 +475,15 @@
       #searchInput { grid-column: span 4; width: 100%; min-width: 0; padding: 6px 8px; font-size: 11px; }
       #statusFilter, #dateRangeFilter, #sortOrder { grid-column: span 2; width: 100%; min-width: 0; padding: 6px 4px; font-size: 11px; }
       .table-wrap { overflow-x: hidden; }
-      table { width: 100%; table-layout: auto; font-size: 11px; }
-      th, td { padding: 5px 4px; font-size: 11px; }
-      th { font-size: 10px; letter-spacing: 0.02em; }
-      th:nth-child(1), td:nth-child(1) { width: 1%; padding: 5px 2px; text-align: center; }
-      th:nth-child(2), td:nth-child(2) { width: 1%; padding: 5px 3px; text-align: center; }
-      th:nth-child(3), td:nth-child(3) { max-width: 76px; overflow: hidden; text-overflow: ellipsis; }
-      th:nth-child(4), td:nth-child(4) { font-size: 9.5px; text-align: center; }
-      th:nth-child(6), td:nth-child(6) { text-align: center; overflow: visible; position: relative; }
-      th:nth-child(7), td:nth-child(7) { width: 1%; padding: 4px 2px; text-align: center; }
+      .table-wrap table { width: 100%; table-layout: auto; font-size: 11px; }
+      .table-wrap th, .table-wrap td { padding: 5px 4px; font-size: 11px; }
+      .table-wrap th { font-size: 10px; letter-spacing: 0.02em; }
+      .table-wrap th:nth-child(1), .table-wrap td:nth-child(1) { width: 1%; padding: 5px 2px; text-align: center; }
+      .table-wrap th:nth-child(2), .table-wrap td:nth-child(2) { width: 1%; padding: 5px 3px; text-align: center; }
+      .table-wrap th:nth-child(3), .table-wrap td:nth-child(3) { max-width: 76px; overflow: hidden; text-overflow: ellipsis; }
+      .table-wrap th:nth-child(4), .table-wrap td:nth-child(4) { font-size: 9.5px; text-align: center; }
+      .table-wrap th:nth-child(6), .table-wrap td:nth-child(6) { text-align: center; overflow: visible; position: relative; }
+      .table-wrap th:nth-child(7), .table-wrap td:nth-child(7) { width: 1%; padding: 4px 2px; text-align: center; }
       .confirm-inline {
         position: absolute;
         right: 2px;
@@ -537,8 +537,8 @@
       .print-header h2 { margin: 0 0 2px; font-size: 13pt; }
       .print-meta { font-size: 9pt; color: #222; display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
       .table-wrap { border: none !important; background: #fff !important; box-shadow: none !important; overflow: visible !important; }
-      table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; font-size: 8.5pt !important; }
-      th, td {
+      .table-wrap table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; font-size: 8.5pt !important; }
+      .table-wrap th, .table-wrap td {
         border: 1px solid #444 !important;
         color: #000 !important;
         padding: 2px 5px !important;
@@ -547,13 +547,13 @@
         overflow: hidden !important;
         text-overflow: ellipsis !important;
       }
-      th { background: #eee !important; font-size: 8pt !important; }
-      tr { page-break-inside: avoid; }
-      th:nth-child(2), td:nth-child(2) { width: 10%; text-align: center; }
-      th:nth-child(3), td:nth-child(3) { width: 34%; }
-      th:nth-child(4), td:nth-child(4) { width: 22%; }
-      th:nth-child(5), td:nth-child(5) { width: 18%; }
-      th:nth-child(6), td:nth-child(6) { width: 16%; text-align: center; }
+      .table-wrap th { background: #eee !important; font-size: 8pt !important; }
+      .table-wrap tr { page-break-inside: avoid; }
+      .table-wrap th:nth-child(2), .table-wrap td:nth-child(2) { width: 10%; text-align: center; }
+      .table-wrap th:nth-child(3), .table-wrap td:nth-child(3) { width: 34%; }
+      .table-wrap th:nth-child(4), .table-wrap td:nth-child(4) { width: 22%; }
+      .table-wrap th:nth-child(5), .table-wrap td:nth-child(5) { width: 18%; }
+      .table-wrap th:nth-child(6), .table-wrap td:nth-child(6) { width: 16%; text-align: center; }
       .col-select, .col-bill, .paid-check, .rate-apply-btn, .edit-bill-btn { display: none !important; }
       .rate-cell { display: inline !important; }
       .rate-input { border: none !important; background: transparent !important; color: #000 !important; padding: 0 !important; width: 48px !important; font-size: 8.5pt !important; }
@@ -631,6 +631,7 @@
     .bill-party > div:first-child { border-right: 1px solid #111; }
     .bill-items {
       width: 100%;
+      table-layout: auto !important;
       border-collapse: collapse;
       font-size: 11px;
       border-bottom: 1.5px solid #111;
@@ -641,14 +642,15 @@
       padding: 4px 8px;
       background: #fff !important;
       color: #000 !important;
-      white-space: normal !important;
+      white-space: nowrap !important;
       text-transform: none !important;
       letter-spacing: 0 !important;
     }
     .bill-items tbody tr:last-child td { border-bottom: 1.5px solid #111; }
-    .bill-items th:last-child, .bill-items td:last-child { border-right: none; text-align: right; }
-    .bill-items th:nth-child(2), .bill-items td:nth-child(2) { text-align: center; width: 64px; }
-    .bill-items th { font-weight: 600; text-align: center; }
+    .bill-items th:nth-child(1), .bill-items td:nth-child(1) { width: auto; text-align: left; }
+    .bill-items th:nth-child(2), .bill-items td:nth-child(2) { text-align: center; width: 58px; }
+    .bill-items th:last-child, .bill-items td:last-child { border-right: none; text-align: right; width: 78px; }
+    .bill-items th { font-weight: 600; text-align: center !important; }
     .bill-footer {
       text-align: center;
       padding: 8px 10px 7px;
