@@ -384,6 +384,7 @@
       z-index: 50;
     }
     .modal {
+      position: relative;
       background: var(--surface);
       border: 2px solid var(--orange);
       border-radius: 14px;
@@ -392,7 +393,26 @@
       max-width: 420px;
       box-shadow: 0 20px 45px rgba(154, 52, 18, 0.25);
     }
-    .modal h2 { margin: 0 0 12px; font-size: 17px; color: var(--orange-dark); }
+    .modal h2 { margin: 0 28px 12px 0; font-size: 17px; color: var(--orange-dark); }
+    .modal-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: #fffbeb;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .modal-close:hover { background: #fed7aa; border-color: var(--orange); }
     .field { margin-bottom: 10px; }
     .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
     .field input { width: 100%; }
@@ -525,7 +545,7 @@
       th:nth-child(4), td:nth-child(4) { width: 22%; }
       th:nth-child(5), td:nth-child(5) { width: 18%; }
       th:nth-child(6), td:nth-child(6) { width: 16%; text-align: center; }
-      .col-select, .col-bill, .paid-check, .rate-apply-btn { display: none !important; }
+      .col-select, .col-bill, .paid-check, .rate-apply-btn, .edit-bill-btn { display: none !important; }
       .rate-cell { display: inline !important; }
       .rate-input { border: none !important; background: transparent !important; color: #000 !important; padding: 0 !important; width: 48px !important; font-size: 8.5pt !important; }
       .badge { border: none !important; background: transparent !important; padding: 0 !important; font-size: 8.5pt !important; font-weight: 700 !important; }
@@ -637,6 +657,19 @@
       font-weight: 600;
       color: var(--muted);
     }
+    .user-cell { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+    .uname-txt { overflow: hidden; text-overflow: ellipsis; }
+    .edit-bill-btn {
+      background: transparent;
+      border: none;
+      padding: 1px 3px;
+      cursor: pointer;
+      font-size: 11px;
+      line-height: 1;
+      opacity: 0.75;
+      flex-shrink: 0;
+    }
+    .edit-bill-btn:hover { opacity: 1; transform: scale(1.1); }
   </style>
 </head>
 <body>
@@ -791,6 +824,7 @@
   <!-- Settings Modal -->
   <div id="settingsModal" class="modal-backdrop hidden">
     <div class="modal">
+      <button class="modal-close" title="Close" onclick="closeModal('settingsModal')">✕</button>
       <h2>⚙ Settings</h2>
       <div class="field">
         <label>New PIN</label>
@@ -803,7 +837,6 @@
       <div id="settingsMsg" style="font-size:12px;color:var(--orange-dark);min-height:18px;"></div>
       <div class="modal-actions">
         <button class="btn btn-primary" onclick="saveSettings()">Update PIN</button>
-        <button class="btn" onclick="closeModal('settingsModal')">Close</button>
       </div>
     </div>
   </div>
@@ -811,6 +844,7 @@
   <!-- Manual Add Modal -->
   <div id="manualModal" class="modal-backdrop hidden">
     <div class="modal">
+      <button class="modal-close" title="Close" onclick="closeModal('manualModal')">✕</button>
       <h2>+ Add New Entry</h2>
       <div class="field">
         <label>Username</label>
@@ -826,7 +860,6 @@
       </div>
       <div class="modal-actions">
         <button class="btn btn-primary" onclick="saveManualInvoice()">Add</button>
-        <button class="btn" onclick="closeModal('manualModal')">Cancel</button>
       </div>
     </div>
   </div>
@@ -834,6 +867,7 @@
   <!-- Bill Options & Preview Modal -->
   <div id="billModal" class="modal-backdrop hidden" style="overflow-y:auto;align-items:flex-start;padding:12px;">
     <div class="modal" style="max-width:480px;margin:auto;padding:14px;">
+      <button class="modal-close bill-controls" title="Close" onclick="closeBillModal()">✕</button>
       <div class="bill-controls">
         <h2 style="margin-bottom:8px;font-size:15px;">🧾 Bill — <span id="billUserLbl"></span></h2>
         <div id="billOptionsStep">
@@ -844,29 +878,44 @@
               <button type="button" class="btn" style="flex:1;" onclick="openBillPreview(false)">No</button>
             </div>
           </div>
-          <div class="field" style="margin-top:8px;">
-            <label>Prev Balance (₹)</label>
-            <input id="billPrevBal" class="input" type="number" step="1" value="0" />
-          </div>
-          <div class="modal-actions">
-            <button class="btn" onclick="closeBillModal()">Cancel</button>
-          </div>
         </div>
-        <div id="billPreviewActions" class="hidden" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+        <div id="billPreviewActions" class="hidden" style="display:flex;justify-content:flex-start;align-items:center;margin-bottom:8px;gap:8px;">
           <button class="btn btn-sm" onclick="backToBillOptions()">← GST Yes/No</button>
-          <div style="display:flex;gap:6px;">
-            <button class="btn btn-primary btn-sm" onclick="printSingleBill()">🖨 Print / PDF</button>
-            <button class="btn btn-sm" onclick="closeBillModal()">Close</button>
-          </div>
+          <button class="btn btn-primary btn-sm" onclick="printSingleBill()">🖨 Print / PDF</button>
         </div>
       </div>
       <div id="billSheetWrap" class="hidden"></div>
     </div>
   </div>
 
+  <!-- Edit Customer Bill To Modal -->
+  <div id="billToModal" class="modal-backdrop hidden no-print">
+    <div class="modal">
+      <button class="modal-close" title="Close" onclick="closeModal('billToModal')">✕</button>
+      <h2>✏️ Bill To — <span id="btUserLbl"></span></h2>
+      <div class="field">
+        <label>Customer / Organization Name</label>
+        <input id="btName" class="input" type="text" placeholder="e.g. St Thomas / MTGB Govt Polytechnic" />
+      </div>
+      <div class="field">
+        <label>Address</label>
+        <textarea id="btAddr" class="input" rows="3" style="width:100%;resize:vertical;" placeholder="Full address..."></textarea>
+      </div>
+      <div class="field">
+        <label>Mobile No</label>
+        <input id="btPhone" class="input" type="text" placeholder="e.g. 9695714998" />
+      </div>
+      <div id="btMsg" style="font-size:12px;color:var(--orange-dark);min-height:18px;"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="saveBillTo()">Save Permanently</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Year-End Backup Notice Modal (Dec 21 - Dec 31) -->
   <div id="yearEndModal" class="modal-backdrop hidden no-print">
     <div class="modal">
+      <button class="modal-close" title="Close" onclick="closeModal('yearEndModal')">✕</button>
       <h2>⚠ Year-End Backup (<span id="yeYearLbl"></span>)</h2>
       <p style="font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.45;">
         31 December ke baad purane saal ke invoices DB se clean kiye ja sakte hain (sabhi users ke <strong>Custom Rates safe rahenge</strong>). Pehle poora saal PDF export kar lein:
@@ -875,7 +924,6 @@
       <div class="modal-actions" style="flex-wrap:wrap;justify-content:flex-start;">
         <button class="btn btn-primary" onclick="printFullYear()">🖨 Full Year PDF</button>
         <button class="btn btn-danger" onclick="cleanupYearData()">🗑 Clean Year</button>
-        <button class="btn" onclick="closeModal('yearEndModal')">Later</button>
       </div>
     </div>
   </div>
@@ -1097,7 +1145,7 @@
       tr.innerHTML = `
         <td class="col-select"><input type="checkbox" class="sel-check" ${selectedIds.has(row.id) ? "checked" : ""} onchange="toggleSelectRow(${row.id}, this.checked)" /></td>
         <td>${srNo}</td>
-        <td><strong>${escapeHtml(row.username)}</strong></td>
+        <td><span class="user-cell"><strong class="uname-txt">${escapeHtml(row.username)}</strong><button class="edit-bill-btn no-print" title="Edit Bill To" onclick="openBillToModal(${row.id})">✏️</button></span></td>
         <td>${escapeHtml(row.invoice_date)}</td>
         <td>
           <span class="rate-cell">
@@ -1406,16 +1454,53 @@
     return "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 });
   }
 
+  let billToUsername = "";
+
+  function openBillToModal(invoiceId) {
+    const row = pageRows.find((r) => r.id === invoiceId);
+    if (!row) return;
+    billToUsername = row.username;
+    document.getElementById("btUserLbl").textContent = row.username;
+    document.getElementById("btName").value = row.bill_name || "";
+    document.getElementById("btAddr").value = row.bill_address || "";
+    document.getElementById("btPhone").value = row.bill_phone || "";
+    document.getElementById("btMsg").textContent = "";
+    document.getElementById("billToModal").classList.remove("hidden");
+  }
+
+  async function saveBillTo() {
+    if (!billToUsername) return;
+    const res = await api(`/api/customers/${encodeURIComponent(billToUsername)}/bill-to`, {
+      method: "PUT",
+      body: JSON.stringify({
+        bill_name: document.getElementById("btName").value,
+        bill_address: document.getElementById("btAddr").value,
+        bill_phone: document.getElementById("btPhone").value,
+      }),
+    });
+    if (res.ok) {
+      closeModal("billToModal");
+      showToast(`${billToUsername}: Bill To saved`);
+      loadData(false);
+    } else {
+      document.getElementById("btMsg").textContent = "Save nahi hua, dobara try karein.";
+    }
+  }
+
   function openBillPreview(withGst) {
     if (!currentBillInvoice) return;
     const inv = currentBillInvoice;
     const baseAmt = Number(inv.custom_rate || 0);
-    const prevBal = Number(document.getElementById("billPrevBal").value || 0);
+    const prevBal = 0;
     const subTotal = baseAmt;
     const grandTotal = +(subTotal + prevBal).toFixed(2);
     const billDateFmt = fmtBillDate(inv.invoice_date);
     const endDateFmt = addBillDays(inv.invoice_date, 30);
-    const custName = escapeHtml(inv.username.toUpperCase());
+    const custName = escapeHtml((inv.bill_name || inv.username).toUpperCase());
+    const addrHtml = inv.bill_address
+      ? `<div>${escapeHtml(inv.bill_address).replace(/\n/g, "<br>")}</div>`
+      : `<div>Username : ${escapeHtml(inv.username)}</div>`;
+    const phoneHtml = inv.bill_phone ? `<div>Mobile No : ${escapeHtml(inv.bill_phone)}</div>` : "";
     const gstLine = withGst ? `<div class="bill-sub">GSTIN : 09AXIPT3509Q1ZM</div>` : "";
     const gstRows = "";
 
@@ -1438,7 +1523,8 @@
         <div class="bill-party">
           <div>
             <strong>To,<br>${custName}</strong>
-            <div>Username : ${escapeHtml(inv.username)}</div>
+            ${addrHtml}
+            ${phoneHtml}
           </div>
           <div>
             <div>B.No.: ${escapeHtml(inv.jaze_invoice_id)}</div>

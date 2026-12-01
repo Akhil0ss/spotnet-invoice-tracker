@@ -190,6 +190,12 @@ class YearCleanupRequest(BaseModel):
     year: str
 
 
+class BillToRequest(BaseModel):
+    bill_name: str = ""
+    bill_address: str = ""
+    bill_phone: str = ""
+
+
 # --- Auth Endpoints ---
 @app.get("/api/auth/status")
 def auth_status(request: Request) -> dict[str, Any]:
@@ -354,6 +360,14 @@ async def get_bill_data(invoice_id: int) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Invoice not found")
     customer = await jaze_client.get_customer_details(inv["username"])
     return {"invoice": inv, "customer": customer}
+
+
+@app.put("/api/customers/{username}/bill-to", dependencies=[Depends(require_auth)])
+def save_bill_to(username: str, body: BillToRequest) -> dict[str, Any]:
+    profile = db.upsert_customer_profile(
+        username, body.bill_name, body.bill_address, body.bill_phone
+    )
+    return {"ok": True, "profile": profile}
 
 
 @app.delete("/api/invoices/{invoice_id}", dependencies=[Depends(require_auth)])

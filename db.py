@@ -142,6 +142,17 @@ def init_db() -> None:
             )
             """
         )
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS customer_profiles (
+                username TEXT PRIMARY KEY,
+                bill_name TEXT NOT NULL DEFAULT '',
+                bill_address TEXT NOT NULL DEFAULT '',
+                bill_phone TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
     _DB_INITIALIZED = True
 
 
@@ -316,28 +327,28 @@ def set_bulk_paid_status(invoice_ids: list[int], is_paid: bool) -> int:
 def _build_where(
     month_key: str, search: str, status: str, date_range: str
 ) -> tuple[str, list[Any]]:
-    clauses = ["month_key = ?"]
+    clauses = ["i.month_key = ?"]
     params: list[Any] = [month_key]
 
     if search.strip():
-        clauses.append("(LOWER(username) LIKE LOWER(?) OR LOWER(jaze_invoice_id) LIKE LOWER(?))")
+        clauses.append("(LOWER(i.username) LIKE LOWER(?) OR LOWER(i.jaze_invoice_id) LIKE LOWER(?))")
         like = f"%{search.strip()}%"
         params.extend([like, like])
 
     if status == "paid":
-        clauses.append("is_paid = 1")
+        clauses.append("i.is_paid = 1")
     elif status == "unpaid":
-        clauses.append("is_paid = 0")
+        clauses.append("i.is_paid = 0")
 
     if date_range in ("today", "week"):
         today_dt = datetime.now(IST).date()
         today_str = today_dt.strftime("%Y-%m-%d")
         if date_range == "today":
-            clauses.append("invoice_date = ?")
+            clauses.append("i.invoice_date = ?")
             params.append(today_str)
         else:
             week_str = (today_dt - timedelta(days=6)).strftime("%Y-%m-%d")
-            clauses.append("invoice_date >= ? AND invoice_date <= ?")
+            clauses.append("i.invoice_date >= ? AND i.invoice_date <= ?")
             params.extend([week_str, today_str])
 
     return " AND ".join(clauses), params
@@ -356,27 +367,34 @@ def get_invoices_page(
     """Fetch paginated invoices (10/page) + optional analytics in ONE single DB connection."""
     ensure_init()
     where_sql, params = _build_where(month_key, search, status, date_range)
-    order_sql = "invoice_date DESC, id DESC" if sort == "desc" else "invoice_date ASC, id ASC"
+    order_sql = "i.invoice_date DESC, i.id DESC" if sort == "desc" else "i.invoice_date ASC, i.id ASC"
 
     with get_conn() as db:
-        cnt_row = db.fetchone(f"SELECT COUNT(*) AS cnt FROM invoices WHERE {where_sql}", params)
+        cnt_row = db.fetchone(f"SELECT COUNT(*) AS cnt FROM invoices i WHERE {where_sql}", params)
         total = int(cnt_row["cnt"]) if cnt_row else 0
+
+        select_cols = (
+            "i.id, i.jaze_invoice_id, i.username, i.invoice_date, i.month_key, "
+            "i.custom_rate, i.is_paid, "
+            "COALESCE(cp.bill_name, '') AS bill_name, "
+            "COALESCE(cp.bill_address, '') AS bill_address, "
+            "COALESCE(cp.bill_phone, '') AS bill_phone"
+        )
+        from_join = "FROM invoices i LEFT JOIN customer_profiles cp ON cp.username = i.username"
 
         if page_size > 0:
             total_pages = max(1, (total + page_size - 1) // page_size)
             safe_page = min(max(1, page), total_pages)
             offset = (safe_page - 1) * page_size
             rows = db.fetchall(
-                "SELECT id, jaze_invoice_id, username, invoice_date, month_key, custom_rate, is_paid "
-                f"FROM invoices WHERE {where_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?",
+                f"SELECT {select_cols} {from_join} WHERE {where_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?",
                 [*params, page_size, offset],
             )
         else:
             total_pages = 1
             safe_page = 1
             rows = db.fetchall(
-                "SELECT id, jaze_invoice_id, username, invoice_date, month_key, custom_rate, is_paid "
-                f"FROM invoices WHERE {where_sql} ORDER BY {order_sql}",
+                f"SELECT {select_cols} {from_join} WHERE {where_sql} ORDER BY {order_sql}",
                 params,
             )
 
@@ -393,6 +411,36 @@ def get_invoices_page(
     }
 
 
+def upsert_customer_profile(
+    username: str, bill_name: str, bill_address: str, bill_phone: str
+) -> dict[str, Any]:
+    ensure_init()
+    now_str = now_ist_iso()
+    uname = username.strip()
+    b_name = bill_name.strip()
+    b_addr = bill_address.strip()
+    b_phone = bill_phone.strip()
+    with get_conn() as db:
+        db.execute(
+            """
+            INSERT INTO customer_profiles (username, bill_name, bill_address, bill_phone, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(username) DO UPDATE SET
+                bill_name = excluded.bill_name,
+                bill_address = excluded.bill_address,
+                bill_phone = excluded.bill_phone,
+                updated_at = excluded.updated_at
+            """,
+            (uname, b_name, b_addr, b_phone, now_str),
+        )
+    return {
+        "username": uname,
+        "bill_name": b_name,
+        "bill_address": b_addr,
+        "bill_phone": b_phone,
+    }
+
+
 def get_monthly_invoices(
     month_key: str, search: str = "", status: str = "all"
 ) -> list[dict[str, Any]]:
@@ -400,8 +448,9 @@ def get_monthly_invoices(
     where_sql, params = _build_where(month_key, search, status, "month")
     with get_conn() as db:
         return db.fetchall(
-            "SELECT id, jaze_invoice_id, username, invoice_date, month_key, "
-            f"custom_rate, is_paid, created_at FROM invoices WHERE {where_sql} ORDER BY invoice_date ASC, id ASC",
+            "SELECT i.id, i.jaze_invoice_id, i.username, i.invoice_date, i.month_key, "
+            "i.custom_rate, i.is_paid, i.created_at "
+            f"FROM invoices i WHERE {where_sql} ORDER BY i.invoice_date ASC, i.id ASC",
             params,
         )
 
