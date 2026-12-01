@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpotNet Services — Monthly Invoices</title>
+  <style>
+    :root {
+      --bg: linear-gradient(135deg, #fff7ed 0%, #fef3c7 50%, #ffedd5 100%);
+      --surface: #ffffff;
+      --surface-2: #fffbeb;
+      --border: #fdba74;
+      --text: #431407;
+      --muted: #9a3412;
+      --orange: #f97316;
+      --orange-dark: #ea580c;
+      --yellow: #facc15;
+      --amber: #f59e0b;
+      --green: #16a34a;
+      --red: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    button, input, select { font: inherit; }
+    .hidden { display: none !important; }
+
+    /* PIN Lock Screen */
+    .lock-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(135deg, #fb923c 0%, #facc15 100%);
+    }
+    .lock-card {
+      background: #ffffff;
+      border: 2px solid #f97316;
+      border-radius: 18px;
+      padding: 32px;
+      width: 100%;
+      max-width: 350px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(154, 52, 18, 0.25);
+    }
+    .lock-card h1 { margin: 0 0 8px; font-size: 21px; color: var(--orange-dark); }
+    .lock-card p { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+    .pin-input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: #fffbeb;
+      color: var(--orange-dark);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 6px;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .pin-input:focus { outline: none; border-color: var(--orange); }
+    .pin-error { color: var(--red); font-size: 13px; min-height: 18px; margin-bottom: 10px; }
+
+    /* Main Layout */
+    .container { max-width: 1180px; margin: 0 auto; padding: 14px 18px; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #ea580c 0%, #f97316 55%, #facc15 100%);
+      box-shadow: 0 8px 24px rgba(234, 88, 12, 0.22);
+    }
+    .brand-group { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .brand { display: flex; flex-direction: column; justify-content: center; line-height: 1.15; }
+    .brand h1 { margin: 0; font-size: 19px; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.15); }
+    .brand .sub { font-size: 11px; font-weight: 600; color: #fef3c7; letter-spacing: 0.03em; margin-top: 2px; }
+
+    /* Header Tabs */
+    .tabs { display: flex; gap: 4px; background: rgba(255, 255, 255, 0.22); padding: 3px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.35); }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: #fff7ed;
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tab-btn.active {
+      background: #ffffff;
+      color: var(--orange-dark);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #fffbeb;
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .btn:hover { background: #fef3c7; border-color: var(--orange); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, #ea580c, #f59e0b);
+      border-color: #c2410c;
+      color: #ffffff;
+      font-weight: 700;
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, #c2410c, #d97706); }
+    .btn-green { background: #16a34a; border-color: #15803d; color: #fff; }
+    .btn-green:hover { background: #15803d; }
+    .btn-sm { padding: 3px 8px; font-size: 11px; border-radius: 5px; }
+    .btn-danger { background: #dc2626; border-color: #b91c1c; color: #fff; }
+
+    /* Analytics Tab */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--orange);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 4px 14px rgba(234, 88, 12, 0.08);
+    }
+    .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .stat-val { font-size: 22px; font-weight: 800; margin-top: 4px; color: var(--orange-dark); }
+    .stat-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .text-green { color: var(--green) !important; }
+    .text-red { color: var(--red) !important; }
+    .text-accent { color: var(--amber) !important; }
+
+    .analytics-bar-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 760px) { .analytics-bar-row { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 4px 14px rgba(234, 88, 12, 0.08);
+    }
+    .progress-track {
+      height: 11px;
+      background: #ffedd5;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 6px;
+    }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #ea580c, #facc15); transition: width 0.3s; }
+    .trend-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      height: 64px;
+      margin-top: 8px;
+    }
+    .trend-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .trend-bar {
+      width: 100%;
+      max-width: 34px;
+      background: linear-gradient(180deg, #facc15, #ea580c);
+      border-radius: 4px 4px 0 0;
+      min-height: 4px;
+    }
+    .trend-lbl { font-size: 10px; color: var(--muted); font-weight: 600; }
+
+    /* Filters & Bulk Bar */
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+      background: var(--surface);
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 10px rgba(234, 88, 12, 0.06);
+    }
+    .input, .select {
+      background: #fffbeb;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 12px;
+    }
+    .input:focus, .select:focus { outline: none; border-color: var(--orange); }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 60;
+      background: linear-gradient(135deg, #ea580c, #f59e0b);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 9px 14px;
+      border-radius: 9px;
+      box-shadow: 0 10px 25px rgba(154, 52, 18, 0.3);
+      max-width: 340px;
+    }
+    .bulk-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      padding: 7px 12px;
+      background: #ffedd5;
+      border: 1px solid var(--orange);
+      border-radius: 8px;
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Compact Single-Line Table */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+      box-shadow: 0 4px 16px rgba(234, 88, 12, 0.08);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      padding: 6px 10px;
+      text-align: left;
+      border-bottom: 1px solid #fed7aa;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    th {
+      background: linear-gradient(90deg, #ffedd5, #fef3c7);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #9a3412;
+      font-weight: 700;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fffbeb; }
+
+    .rate-cell { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .rate-input {
+      width: 82px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: #fffbeb;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .rate-input:focus { outline: none; border-color: var(--orange); }
+
+    .paid-cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 24px; }
+    .paid-check, .sel-check { width: 15px; height: 15px; cursor: pointer; accent-color: var(--orange-dark); }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-paid { background: #dcfce7; color: #15803d; }
+    .badge-unpaid { background: #fee2e2; color: #b91c1c; }
+    .confirm-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #fef3c7;
+      border: 1px solid var(--orange);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    /* Pagination */
+    .pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .page-btns { display: flex; gap: 6px; align-items: center; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(67, 20, 7, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal {
+      background: var(--surface);
+      border: 2px solid var(--orange);
+      border-radius: 14px;
+      padding: 20px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 20px 45px rgba(154, 52, 18, 0.25);
+    }
+    .modal h2 { margin: 0 0 12px; font-size: 17px; color: var(--orange-dark); }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    .field input { width: 100%; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+    .actions .btn { position: relative; }
+    .actions .btn[data-tip]:hover::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: -26px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #431407;
+      color: #fef3c7;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 5px;
+      white-space: nowrap;
+      z-index: 40;
+      pointer-events: none;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.25);
+    }
+
+    .th-short { display: none; }
+
+    /* Mobile Responsive View (keeps PC view unchanged) */
+    @media (max-width: 720px) {
+      .container { padding: 8px; }
+      .topbar { padding: 9px 10px; gap: 8px; margin-bottom: 8px; }
+      .brand-group { width: 100%; justify-content: space-between; }
+      .brand h1 { font-size: 16px; }
+      .actions { width: 100%; display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+      .actions::-webkit-scrollbar { display: none; }
+      .actions .btn { flex: 0 0 auto; padding: 6px 10px; font-size: 11px; text-align: center; }
+      .th-full { display: none; }
+      .th-short { display: inline; }
+      .filters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; padding: 7px; margin-bottom: 8px; }
+      .filters label, #monthPicker { display: none; }
+      #monthSelect { grid-column: span 2; width: 100%; padding: 6px 4px; font-size: 11px; }
+      #searchInput { grid-column: span 4; width: 100%; min-width: 0; padding: 6px 8px; font-size: 11px; }
+      #statusFilter, #dateRangeFilter, #sortOrder { grid-column: span 2; width: 100%; min-width: 0; padding: 6px 4px; font-size: 11px; }
+      .table-wrap { overflow-x: hidden; }
+      table { width: 100%; table-layout: auto; font-size: 11px; }
+      th, td { padding: 5px 4px; font-size: 11px; }
+      th { font-size: 10px; letter-spacing: 0.02em; }
+      th:nth-child(1), td:nth-child(1) { width: 1%; padding: 5px 3px; text-align: center; }
+      th:nth-child(2), td:nth-child(2) { width: 1%; padding: 5px 4px; text-align: center; }
+      th:nth-child(3), td:nth-child(3) { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+      th:nth-child(4), td:nth-child(4) { font-size: 10px; text-align: center; }
+      th:nth-child(6), td:nth-child(6) { text-align: center; overflow: visible; position: relative; }
+      .confirm-inline {
+        position: absolute;
+        right: 2px;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 25;
+        box-shadow: 0 4px 12px rgba(67, 20, 7, 0.25);
+        padding: 3px 6px;
+        font-size: 10px;
+      }
+      .rate-cell { display: inline-flex; align-items: center; gap: 3px; }
+      .rate-input { width: 46px; padding: 2px 4px; font-size: 11px; }
+      .rate-apply-btn { padding: 2px 4px; font-size: 10px; }
+      .rate-apply-btn .btn-label { display: none; }
+      .paid-cell { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
+      .paid-check, .sel-check { width: 13px; height: 13px; margin: 0; }
+      .badge { padding: 1px 4px; font-size: 9px; }
+      .pagination { flex-direction: row; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; }
+      .page-btns { gap: 4px; }
+      .analytics-grid { grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 10px; }
+      .stat-card { padding: 7px 4px; text-align: center; border-top-width: 3px; }
+      .stat-label { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .stat-val { font-size: 14px; margin-top: 2px; }
+      .stat-sub { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .toast { left: 10px; right: 10px; bottom: 10px; max-width: none; text-align: center; }
+    }
+
+    /* Print / Monthly PDF Layout (A4 compact ~50 rows/page, 100 rows in 2 pages) */
+    .print-header { display: none; }
+    @page { size: A4 portrait; margin: 7mm; }
+    @media print {
+      html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
+      .no-print, .lock-screen, .modal-backdrop { display: none !important; }
+      .container { max-width: 100% !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
+      #invoicesTab { display: block !important; }
+      #analyticsTab { display: none !important; }
+      .print-header {
+        display: block;
+        text-align: center;
+        margin-bottom: 6px;
+        padding-bottom: 4px;
+        border-bottom: 1.5px solid #000;
+      }
+      .print-header h2 { margin: 0 0 2px; font-size: 13pt; }
+      .print-meta { font-size: 9pt; color: #222; display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+      .table-wrap { border: none !important; background: #fff !important; box-shadow: none !important; overflow: visible !important; }
+      table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; font-size: 8.5pt !important; }
+      th, td {
+        border: 1px solid #444 !important;
+        color: #000 !important;
+        padding: 2px 5px !important;
+        line-height: 1.15 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      th { background: #eee !important; font-size: 8pt !important; }
+      tr { page-break-inside: avoid; }
+      th:nth-child(2), td:nth-child(2) { width: 10%; text-align: center; }
+      th:nth-child(3), td:nth-child(3) { width: 34%; }
+      th:nth-child(4), td:nth-child(4) { width: 22%; }
+      th:nth-child(5), td:nth-child(5) { width: 18%; }
+      th:nth-child(6), td:nth-child(6) { width: 16%; text-align: center; }
+      .col-select, .paid-check, .rate-apply-btn { display: none !important; }
+      .rate-cell { display: inline !important; }
+      .rate-input { border: none !important; background: transparent !important; color: #000 !important; padding: 0 !important; width: 48px !important; font-size: 8.5pt !important; }
+      .badge { border: none !important; color: #000 !important; background: transparent !important; padding: 0 !important; font-size: 8.5pt !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PIN Lock Screen -->
+  <div id="lockScreen" class="lock-screen">
+    <div class="lock-card">
+      <h1>🔒 SpotNet Services</h1>
+      <p>Monthly Invoices kholne ke liye PIN daalein</p>
+      <form id="pinForm">
+        <input id="pinInput" class="pin-input" type="password" inputmode="numeric" placeholder="••••" autofocus required />
+        <div id="pinError" class="pin-error"></div>
+        <button class="btn btn-primary" style="width:100%;padding:10px;" type="submit">Unlock</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="appShell" class="container hidden">
+    <div class="print-header">
+      <h2>SpotNet Services — Monthly Invoices (<span id="printMonthLabel"></span>)</h2>
+      <div class="print-meta">
+        <span id="printSummaryLeft"></span>
+        <span id="printSummaryRight"></span>
+      </div>
+    </div>
+
+    <div class="topbar no-print">
+      <div class="brand-group">
+        <div class="brand">
+          <h1>SpotNet Services</h1>
+          <div class="sub">Monthly Invoices</div>
+        </div>
+        <div class="tabs">
+          <button id="tabBtnInvoices" class="tab-btn active" onclick="switchTab('invoices')">📋 Invoices</button>
+          <button id="tabBtnAnalytics" class="tab-btn" onclick="switchTab('analytics')">📊 Analytics</button>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" data-tip="Refresh Today" title="Refresh Today" onclick="syncToday()">↻<span class="btn-label"> Today</span></button>
+        <button class="btn" data-tip="Load Old Month" title="Load Old Month" onclick="fetchSelectedMonth()">⬇<span class="btn-label"> Old Month</span></button>
+        <button class="btn btn-green" data-tip="Export Excel" title="Export Excel" onclick="exportExcel()">📊<span class="btn-label"> Excel</span></button>
+        <button class="btn" data-tip="Print / PDF" title="Print / PDF" onclick="printFullMonth()">🖨<span class="btn-label"> PDF</span></button>
+        <button class="btn" data-tip="Add Entry" title="Add Entry" onclick="openManualModal()">➕<span class="btn-label"> Add</span></button>
+        <button class="btn" data-tip="Settings" title="Settings" onclick="openSettingsModal()">⚙<span class="btn-label"> Settings</span></button>
+        <button class="btn" data-tip="Lock App" title="Lock App" onclick="logout()">🔒<span class="btn-label"> Lock</span></button>
+      </div>
+    </div>
+
+    <!-- TAB 1: Invoices -->
+    <div id="invoicesTab">
+      <div class="filters no-print">
+        <label style="font-size:12px;color:var(--muted);">Month:</label>
+        <input id="monthPicker" class="input" type="month" />
+        <select id="monthSelect" class="select"></select>
+        <input id="searchInput" class="input" type="text" placeholder="Search username..." style="flex:1;min-width:160px;" />
+        <select id="statusFilter" class="select">
+          <option value="all">All Status</option>
+          <option value="paid">Paid Only</option>
+          <option value="unpaid">Unpaid Only</option>
+        </select>
+        <select id="dateRangeFilter" class="select">
+          <option value="month">Full Month</option>
+          <option value="today">Today</option>
+          <option value="week">This Week</option>
+        </select>
+        <select id="sortOrder" class="select">
+          <option value="asc">Old to New</option>
+          <option value="desc">New to Old</option>
+        </select>
+      </div>
+
+      <div id="toast" class="toast hidden no-print"></div>
+
+      <!-- Bulk Action Bar -->
+      <div id="bulkBar" class="bulk-bar hidden no-print">
+        <strong id="bulkCountLabel">0 selected</strong>
+        <span id="bulkConfirmArea">
+          <button class="btn btn-sm btn-green" onclick="askBulkConfirm(true)">✓ Mark Paid</button>
+          <button class="btn btn-sm btn-danger" onclick="askBulkConfirm(false)">✕ Mark Unpaid</button>
+        </span>
+        <button class="btn btn-sm" onclick="clearSelection()">Clear</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-select"><input id="selectAllPage" class="sel-check" type="checkbox" onchange="toggleSelectPage(this.checked)" /></th>
+              <th><span class="th-full">Sr. No.</span><span class="th-short">Sr.</span></th>
+              <th><span class="th-full">Username</span><span class="th-short">User</span></th>
+              <th><span class="th-full">Invoice / RC Date</span><span class="th-short">Date</span></th>
+              <th><span class="th-full">Custom Rate (INR ₹)</span><span class="th-short">Rate (₹)</span></th>
+              <th><span class="th-full">Paid / Unpaid</span><span class="th-short">Status</span></th>
+            </tr>
+          </thead>
+          <tbody id="invoiceBody">
+            <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:20px;">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination no-print">
+        <div id="pageInfo">Showing 0–0 of 0</div>
+        <div class="page-btns">
+          <button id="prevPageBtn" class="btn btn-sm" onclick="changePage(-1)">← Prev</button>
+          <span id="pageNumLabel">Page 1 / 1</span>
+          <button id="nextPageBtn" class="btn btn-sm" onclick="changePage(1)">Next →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: Analytics -->
+    <div id="analyticsTab" class="hidden no-print">
+      <div class="analytics-grid">
+        <div class="stat-card">
+          <div class="stat-label">📄 Total (<span id="anaMonthLbl"></span>)</div>
+          <div class="stat-val" id="statTotalCount">0</div>
+          <div class="stat-sub" id="statTotalAmt">₹0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">✅ Paid</div>
+          <div class="stat-val text-green" id="statPaidCount">0</div>
+          <div class="stat-sub" id="statPaidAmt">₹0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">⏳ Unpaid</div>
+          <div class="stat-val text-red" id="statUnpaidCount">0</div>
+          <div class="stat-sub" id="statUnpaidAmt">₹0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">📈 Rate</div>
+          <div class="stat-val text-accent" id="statPct">0%</div>
+          <div class="stat-sub" id="statAmtPct">0% billed</div>
+        </div>
+      </div>
+
+      <div class="analytics-bar-row">
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;font-size:13px;">
+            <span>Monthly Payment Progress</span>
+            <span id="progressLabel">0 / 0 Paid</span>
+          </div>
+          <div class="progress-track"><div id="progressFill" class="progress-fill" style="width:0%"></div></div>
+          <div style="font-size:12px;color:var(--muted);" id="missingRateNote"></div>
+        </div>
+        <div class="panel">
+          <div style="font-size:13px;">Recent Months Revenue (₹)</div>
+          <div id="trendBars" class="trend-bars"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2>⚙ Settings</h2>
+      <div class="field">
+        <label>Default Rate (INR ₹) — Naye &amp; blank records ke liye</label>
+        <div style="display:flex;gap:8px;">
+          <input id="defaultRateInput" class="input" type="number" step="0.01" placeholder="e.g. 500" />
+          <button class="btn btn-primary" onclick="saveDefaultRate()">Apply</button>
+        </div>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;">
+      <div class="field">
+        <label>Portal Username / Token (blank chhod dein agar change nahi karna)</label>
+        <input id="apiTokenInput" class="input" type="password" placeholder="Optional" />
+      </div>
+      <div class="field">
+        <label>Portal Secret Key (blank chhod dein agar change nahi karna)</label>
+        <input id="apiKeyInput" class="input" type="password" placeholder="Optional" />
+      </div>
+      <div class="field">
+        <label>Change App PIN (optional)</label>
+        <input id="newPinInput" class="input" type="password" inputmode="numeric" placeholder="Naya PIN daalein" />
+      </div>
+      <div id="settingsMsg" style="font-size:12px;color:var(--yellow);min-height:18px;"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="testJaze()">Check Connection</button>
+        <button class="btn btn-primary" onclick="saveSettings()">Save</button>
+        <button class="btn" onclick="closeModal('settingsModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Add Modal -->
+  <div id="manualModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2>+ Add New Entry</h2>
+      <div class="field">
+        <label>Username</label>
+        <input id="manualUser" class="input" type="text" placeholder="e.g. spot_rahul" />
+      </div>
+      <div class="field">
+        <label>Invoice / RC Date</label>
+        <input id="manualDate" class="input" type="date" />
+      </div>
+      <div class="field">
+        <label>Custom Rate (INR ₹) — optional</label>
+        <input id="manualRate" class="input" type="number" step="0.01" placeholder="Blank chhodne par purana rate lag jayega" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="saveManualInvoice()">Add</button>
+        <button class="btn" onclick="closeModal('manualModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const PAGE_SIZE = 10;
+  let currentMonth = new Date().toISOString().slice(0, 7);
+  let allRows = [];
+  let currentPage = 1;
+  let pendingConfirmId = null;
+  let selectedIds = new Set();
+  let bulkConfirmTarget = null;
+  let isPrintingAll = false;
+  let toastTimer = null;
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+  }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+      ...opts,
+    });
+    if (res.status === 401 && !url.includes("/api/auth/")) {
+      showLock();
+      throw new Error("Unauthorized");
+    }
+    return res;
+  }
+
+  function switchTab(tab) {
+    const isInv = tab === "invoices";
+    document.getElementById("invoicesTab").classList.toggle("hidden", !isInv);
+    document.getElementById("analyticsTab").classList.toggle("hidden", isInv);
+    document.getElementById("tabBtnInvoices").classList.toggle("active", isInv);
+    document.getElementById("tabBtnAnalytics").classList.toggle("active", !isInv);
+  }
+
+  function showLock() {
+    document.getElementById("lockScreen").classList.remove("hidden");
+    document.getElementById("appShell").classList.add("hidden");
+    document.getElementById("pinInput").focus();
+  }
+
+  async function showApp() {
+    document.getElementById("lockScreen").classList.add("hidden");
+    document.getElementById("appShell").classList.remove("hidden");
+    await loadData(true);
+    api("/api/invoices/sync", { method: "POST", body: JSON.stringify({}) })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.inserted > 0) {
+          showToast(`${d.inserted} naye records add hue`);
+          loadData(false);
+        } else if (d && d.synced_at) {
+          showToast(`Latest data ready (${d.synced_at})`);
+        }
+      })
+      .catch(() => {});
+  }
+
+  document.getElementById("pinForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pin = document.getElementById("pinInput").value;
+    const errEl = document.getElementById("pinError");
+    errEl.textContent = "";
+    const res = await api("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ pin }),
+    });
+    if (res.ok) {
+      document.getElementById("pinInput").value = "";
+      showApp();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      errEl.textContent = data.detail || "Galat PIN";
+    }
+  });
+
+  async function logout() {
+    await api("/api/auth/logout", { method: "POST" });
+    showLock();
+  }
+
+  async function checkAuth() {
+    const res = await api("/api/auth/status");
+    const data = await res.json();
+    if (data.authenticated) showApp();
+    else showLock();
+  }
+
+  async function loadData(pickLatestIfEmpty = false) {
+    const search = document.getElementById("searchInput").value.trim();
+    const status = document.getElementById("statusFilter").value;
+    const params = new URLSearchParams({ month: currentMonth, search, status });
+    const res = await api(`/api/invoices?${params}`);
+    const data = await res.json();
+
+    if (pickLatestIfEmpty && data.rows.length === 0 && !search && status === "all" && data.months.length > 1) {
+      const fallback = data.months.find((m) => m !== currentMonth);
+      if (fallback) {
+        currentMonth = fallback;
+        return loadData(false);
+      }
+    }
+
+    allRows = applyClientFilters(data.rows);
+    const totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
+    if (currentPage > totalPages) currentPage = totalPages;
+
+    renderMonths(data.months, data.month);
+    renderAnalytics(data.analytics);
+    renderSyncInfo(data.sync_info);
+    renderTable();
+    updatePrintHeader(data.month, data.analytics);
+  }
+
+  function renderMonths(months, active) {
+    const sel = document.getElementById("monthSelect");
+    sel.innerHTML = "";
+    months.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.textContent = m;
+      if (m === active) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    document.getElementById("monthPicker").value = active;
+  }
+
+  function renderAnalytics(a) {
+    document.getElementById("anaMonthLbl").textContent = a.month_key;
+    document.getElementById("statTotalCount").textContent = a.total_count;
+    document.getElementById("statTotalAmt").textContent = `₹${a.total_amount.toLocaleString("en-IN")}`;
+    document.getElementById("statPaidCount").textContent = a.paid_count;
+    document.getElementById("statPaidAmt").textContent = `₹${a.paid_amount.toLocaleString("en-IN")}`;
+    document.getElementById("statUnpaidCount").textContent = a.unpaid_count;
+    document.getElementById("statUnpaidAmt").textContent = `₹${a.unpaid_amount.toLocaleString("en-IN")}`;
+    document.getElementById("statPct").textContent = `${a.collection_pct}%`;
+    document.getElementById("statAmtPct").textContent = `${a.amount_pct}% of total billed`;
+
+    document.getElementById("progressLabel").textContent = `${a.paid_count} / ${a.total_count} Paid`;
+    document.getElementById("progressFill").style.width = `${a.collection_pct}%`;
+    document.getElementById("missingRateNote").textContent = a.missing_rate_count
+      ? `⚠ ${a.missing_rate_count} entry me Custom Rate set karna baaki hai.`
+      : "Saari entries me Custom Rate set hai.";
+
+    const bars = document.getElementById("trendBars");
+    bars.innerHTML = "";
+    const maxAmt = Math.max(...a.trend.map((t) => t.total_amount), 1);
+    a.trend.forEach((t) => {
+      const col = document.createElement("div");
+      col.className = "trend-col";
+      const h = Math.max(4, Math.round((t.total_amount / maxAmt) * 46));
+      col.innerHTML = `<div class="trend-bar" style="height:${h}px" title="${t.month_key}: ₹${t.total_amount}"></div><div class="trend-lbl">${t.month_key.slice(2)}</div>`;
+      bars.appendChild(col);
+    });
+  }
+
+  function renderSyncInfo(info) {
+    if (info.default_rate) {
+      document.getElementById("defaultRateInput").value = info.default_rate;
+    }
+  }
+
+  function updatePrintHeader(month, a) {
+    document.getElementById("printMonthLabel").textContent = month;
+    document.getElementById("printSummaryLeft").textContent =
+      `Total: ${a.total_count} | Paid: ${a.paid_count} (₹${a.paid_amount}) | Unpaid: ${a.unpaid_count} (₹${a.unpaid_amount})`;
+    document.getElementById("printSummaryRight").textContent =
+      `Grand Total: ₹${a.total_amount}`;
+  }
+
+  function applyClientFilters(rows) {
+    const range = document.getElementById("dateRangeFilter").value;
+    const sort = document.getElementById("sortOrder").value;
+    let out = [...rows];
+
+    if (range === "today" || range === "week") {
+      const now = new Date();
+      const istStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+      if (range === "today") {
+        out = out.filter((r) => r.invoice_date === istStr);
+      } else {
+        const todayDt = new Date(istStr + "T00:00:00");
+        const weekAgo = new Date(todayDt.getTime() - 6 * 86400000);
+        const weekStr = weekAgo.toISOString().slice(0, 10);
+        out = out.filter((r) => r.invoice_date >= weekStr && r.invoice_date <= istStr);
+      }
+    }
+
+    if (sort === "desc") {
+      out.sort((a, b) => (b.invoice_date.localeCompare(a.invoice_date) || b.id - a.id));
+    } else {
+      out.sort((a, b) => (a.invoice_date.localeCompare(b.invoice_date) || a.id - b.id));
+    }
+    return out;
+  }
+
+  function getPageRows() {
+    if (isPrintingAll) return allRows;
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return allRows.slice(start, start + PAGE_SIZE);
+  }
+
+  function renderTable() {
+    const tbody = document.getElementById("invoiceBody");
+    const total = allRows.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const startIdx = isPrintingAll ? 0 : (currentPage - 1) * PAGE_SIZE;
+    const pageRows = getPageRows();
+
+    document.getElementById("pageNumLabel").textContent = `Page ${currentPage} / ${totalPages}`;
+    document.getElementById("prevPageBtn").disabled = currentPage <= 1;
+    document.getElementById("nextPageBtn").disabled = currentPage >= totalPages;
+    document.getElementById("pageInfo").textContent = total
+      ? `Showing ${startIdx + 1}–${startIdx + pageRows.length} of ${total}`
+      : "Showing 0–0 of 0";
+
+    const selectAllEl = document.getElementById("selectAllPage");
+    selectAllEl.checked = pageRows.length > 0 && pageRows.every((r) => selectedIds.has(r.id));
+    renderBulkBar();
+
+    if (!total) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:22px;">Is month (${currentMonth}) me koi record nahi hai. "Refresh Today" ya "Load Old Month" click karein.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = "";
+    pageRows.forEach((row, i) => {
+      const srNo = startIdx + i + 1;
+      const tr = document.createElement("tr");
+      const rateVal = row.custom_rate !== null && row.custom_rate !== undefined ? row.custom_rate : "";
+      const isConfirming = pendingConfirmId === row.id;
+
+      let paidHtml = "";
+      if (isConfirming) {
+        const targetState = !row.is_paid;
+        paidHtml = `
+          <span class="confirm-inline">
+            <span>Mark ${targetState ? "Paid" : "Unpaid"}?</span>
+            <button class="btn btn-sm ${targetState ? "btn-green" : "btn-danger"}" onclick="confirmPaid(${row.id}, ${targetState})">Yes</button>
+            <button class="btn btn-sm" onclick="cancelConfirm()">No</button>
+          </span>
+        `;
+      } else {
+        paidHtml = `
+          <input type="checkbox" class="paid-check" ${row.is_paid ? "checked" : ""} onchange="askConfirm(${row.id})" />
+          <span class="badge ${row.is_paid ? "badge-paid" : "badge-unpaid"}">${row.is_paid ? "Paid" : "Unpaid"}</span>
+        `;
+      }
+
+      tr.innerHTML = `
+        <td class="col-select"><input type="checkbox" class="sel-check" ${selectedIds.has(row.id) ? "checked" : ""} onchange="toggleSelectRow(${row.id}, this.checked)" /></td>
+        <td>${srNo}</td>
+        <td><strong>${escapeHtml(row.username)}</strong></td>
+        <td>${escapeHtml(row.invoice_date)}</td>
+        <td>
+          <span class="rate-cell">
+            <span>₹</span>
+            <input class="rate-input" type="number" step="0.01" value="${rateVal}" placeholder="Rate"
+              onchange="saveRate(${row.id}, this.value, false)" />
+            <button class="btn btn-sm rate-apply-btn" title="Apply to ALL months of ${escapeHtml(row.username)}"
+              onclick="saveRate(${row.id}, this.previousElementSibling.value, true)">↻<span class="btn-label"> All</span></button>
+          </span>
+        </td>
+        <td><span class="paid-cell">${paidHtml}</span></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function changePage(delta) {
+    const totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
+    currentPage = Math.min(totalPages, Math.max(1, currentPage + delta));
+    renderTable();
+  }
+
+  function toggleSelectRow(id, checked) {
+    if (checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+    bulkConfirmTarget = null;
+    renderTable();
+  }
+
+  function toggleSelectPage(checked) {
+    getPageRows().forEach((r) => {
+      if (checked) selectedIds.add(r.id);
+      else selectedIds.delete(r.id);
+    });
+    bulkConfirmTarget = null;
+    renderTable();
+  }
+
+  function clearSelection() {
+    selectedIds.clear();
+    bulkConfirmTarget = null;
+    renderTable();
+  }
+
+  function renderBulkBar() {
+    const bar = document.getElementById("bulkBar");
+    if (selectedIds.size === 0) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    document.getElementById("bulkCountLabel").textContent = `${selectedIds.size} selected`;
+    const area = document.getElementById("bulkConfirmArea");
+    if (bulkConfirmTarget === null) {
+      area.innerHTML = `
+        <button class="btn btn-sm btn-green" onclick="askBulkConfirm(true)">✓ Mark Paid</button>
+        <button class="btn btn-sm btn-danger" onclick="askBulkConfirm(false)">✕ Mark Unpaid</button>
+      `;
+    } else {
+      const lbl = bulkConfirmTarget ? "Paid" : "Unpaid";
+      area.innerHTML = `
+        <span class="confirm-inline">
+          <span>Mark ${selectedIds.size} as ${lbl}?</span>
+          <button class="btn btn-sm ${bulkConfirmTarget ? "btn-green" : "btn-danger"}" onclick="confirmBulkPaid(${bulkConfirmTarget})">Yes</button>
+          <button class="btn btn-sm" onclick="cancelBulkConfirm()">No</button>
+        </span>
+      `;
+    }
+  }
+
+  function askBulkConfirm(isPaid) { bulkConfirmTarget = isPaid; renderBulkBar(); }
+  function cancelBulkConfirm() { bulkConfirmTarget = null; renderBulkBar(); }
+  async function confirmBulkPaid(isPaid) {
+    const ids = Array.from(selectedIds);
+    bulkConfirmTarget = null;
+    selectedIds.clear();
+    await api("/api/invoices/bulk-paid", {
+      method: "POST",
+      body: JSON.stringify({ ids, is_paid: isPaid }),
+    });
+    loadData(false);
+  }
+
+  function printFullMonth() {
+    isPrintingAll = true;
+    renderTable();
+    setTimeout(() => {
+      window.print();
+      isPrintingAll = false;
+      renderTable();
+    }, 50);
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function askConfirm(id) { pendingConfirmId = id; renderTable(); }
+  function cancelConfirm() { pendingConfirmId = null; renderTable(); }
+  async function confirmPaid(id, isPaid) {
+    pendingConfirmId = null;
+    await api(`/api/invoices/${id}/paid`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_paid: isPaid }),
+    });
+    loadData(false);
+  }
+
+  async function saveRate(id, val, applyAll) {
+    const rate = val === "" ? null : parseFloat(val);
+    await api(`/api/invoices/${id}/rate`, {
+      method: "PATCH",
+      body: JSON.stringify({ custom_rate: rate, apply_to_all_months: applyAll }),
+    });
+    loadData(false);
+  }
+
+  async function syncToday() {
+    showToast("Refreshing today's records...");
+    const res = await api("/api/invoices/sync", { method: "POST", body: JSON.stringify({}) });
+    const data = await res.json();
+    showToast(`Updated: ${data.inserted || 0} naye records add hue`);
+    loadData(false);
+  }
+
+  async function fetchSelectedMonth() {
+    showToast(`Loading ${currentMonth} records...`);
+    const res = await api("/api/invoices/sync", {
+      method: "POST",
+      body: JSON.stringify({ month: currentMonth }),
+    });
+    const data = await res.json();
+    showToast(`${currentMonth}: ${data.inserted || 0} naye records load hue`);
+    currentPage = 1;
+    loadData(false);
+  }
+
+  function exportExcel() {
+    window.location.href = `/api/export/excel?month=${encodeURIComponent(currentMonth)}`;
+  }
+
+  function openSettingsModal() {
+    document.getElementById("settingsMsg").textContent = "";
+    document.getElementById("settingsModal").classList.remove("hidden");
+  }
+  function openManualModal() {
+    document.getElementById("manualDate").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("manualModal").classList.remove("hidden");
+  }
+  function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+
+  async function saveDefaultRate() {
+    const val = document.getElementById("defaultRateInput").value;
+    const rate = val === "" ? null : parseFloat(val);
+    const res = await api("/api/settings/default-rate", {
+      method: "POST",
+      body: JSON.stringify({ default_rate: rate, backfill_empty: true }),
+    });
+    const data = await res.json();
+    document.getElementById("settingsMsg").textContent = `Default rate saved (${data.backfilled_rows} blank entries updated).`;
+    loadData(false);
+  }
+
+  async function testJaze() {
+    document.getElementById("settingsMsg").textContent = "Checking connection...";
+    const res = await api("/api/test-jaze");
+    const data = await res.json();
+    document.getElementById("settingsMsg").textContent = data.ok ? "Connected successfully!" : "Connection check failed.";
+  }
+
+  async function saveSettings() {
+    const res = await api("/api/settings/env", {
+      method: "POST",
+      body: JSON.stringify({
+        api_token: document.getElementById("apiTokenInput").value,
+        api_key: document.getElementById("apiKeyInput").value,
+        endpoint: "",
+        new_pin: document.getElementById("newPinInput").value,
+      }),
+    });
+    document.getElementById("settingsMsg").textContent = res.ok ? "Settings saved!" : "Could not save settings.";
+  }
+
+  async function saveManualInvoice() {
+    const username = document.getElementById("manualUser").value.trim();
+    const invoice_date = document.getElementById("manualDate").value;
+    const r = document.getElementById("manualRate").value;
+    if (!username || !invoice_date) return;
+    await api("/api/invoices/manual", {
+      method: "POST",
+      body: JSON.stringify({
+        username,
+        invoice_date,
+        custom_rate: r === "" ? null : parseFloat(r),
+      }),
+    });
+    closeModal("manualModal");
+    currentMonth = invoice_date.slice(0, 7);
+    currentPage = 1;
+    loadData(false);
+  }
+
+  document.getElementById("monthPicker").addEventListener("change", (e) => {
+    if (e.target.value) { currentMonth = e.target.value; currentPage = 1; selectedIds.clear(); loadData(false); }
+  });
+  document.getElementById("monthSelect").addEventListener("change", (e) => {
+    currentMonth = e.target.value; currentPage = 1; selectedIds.clear(); loadData(false);
+  });
+  document.getElementById("searchInput").addEventListener("input", () => { currentPage = 1; loadData(false); });
+  document.getElementById("statusFilter").addEventListener("change", () => { currentPage = 1; loadData(false); });
+  document.getElementById("dateRangeFilter").addEventListener("change", () => { currentPage = 1; loadData(false); });
+  document.getElementById("sortOrder").addEventListener("change", () => { currentPage = 1; loadData(false); });
+
+  checkAuth();
+</script>
+</body>
+</html>

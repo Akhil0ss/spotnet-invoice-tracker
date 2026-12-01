@@ -1,0 +1,395 @@
+"""FastAPI application for Jaze Monthly Invoice Tracker with PIN lock, 2 PM IST sync, analytics, and Excel/PDF export."""
+
+from __future__ import annotations
+
+import calendar
+import hmac
+import io
+import os
+import secrets
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from dotenv import dotenv_values, load_dotenv
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from pydantic import BaseModel
+
+import db
+import jaze_client
+
+IST = ZoneInfo("Asia/Kolkata")
+BASE_DIR = Path(__file__).resolve().parent
+ENV_PATH = BASE_DIR / ".env"
+load_dotenv(ENV_PATH)
+
+SESSION_COOKIE = "jaze_app_session"
+ACTIVE_SESSIONS: set[str] = set()
+
+
+def get_app_pin() -> str:
+    values = dotenv_values(ENV_PATH) if ENV_PATH.exists() else {}
+    return (values.get("APP_PIN") or os.getenv("APP_PIN") or "1234").strip()
+
+
+def require_auth(request: Request) -> None:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token or token not in ACTIVE_SESSIONS:
+        raise HTTPException(status_code=401, detail="PIN required")
+
+
+async def run_sync_range(start_date: str, end_date: str, trigger: str = "manual") -> dict[str, Any]:
+    res = await jaze_client.fetch_invoices(start_date, end_date)
+    now_str = db.now_ist_iso()
+    db.set_setting("last_sync_at", now_str)
+    db.set_setting("last_sync_trigger", trigger)
+
+    if not res["ok"]:
+        db.set_setting("last_sync_status", "error")
+        db.set_setting("last_sync_message", res["message"])
+        return {**res, "inserted": 0, "skipped": 0, "synced_at": now_str}
+
+    inserted, skipped = db.upsert_invoices(res["items"])
+    msg = f"{res['message']} — {inserted} naye add hue, {skipped} already present."
+    db.set_setting("last_sync_status", "ok")
+    db.set_setting("last_sync_message", msg)
+    return {
+        "ok": True,
+        "inserted": inserted,
+        "skipped": skipped,
+        "message": msg,
+        "synced_at": now_str,
+    }
+
+
+def scheduled_daily_sync() -> None:
+    """Runs daily at 2:00 PM IST (14:00 Asia/Kolkata)."""
+    import asyncio
+
+    today = datetime.now(IST).strftime("%Y-%m-%d")
+    asyncio.run(run_sync_range(today, today, trigger="scheduled_2pm_ist"))
+
+
+scheduler = BackgroundScheduler(timezone=IST)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    import threading
+
+    db.init_db()
+    sync_hour = int(os.getenv("SYNC_HOUR_IST", "14"))
+    sync_minute = int(os.getenv("SYNC_MINUTE_IST", "0"))
+    scheduler.add_job(
+        scheduled_daily_sync,
+        trigger="cron",
+        hour=sync_hour,
+        minute=sync_minute,
+        id="daily_jaze_sync",
+        replace_existing=True,
+    )
+    scheduler.start()
+    # Sync today in background on startup so latest invoices are ready immediately
+    threading.Thread(target=scheduled_daily_sync, daemon=True).start()
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=False)
+
+
+app = FastAPI(title="Jaze Monthly Invoice Tracker", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+
+# --- Pydantic Models ---
+class PinLoginRequest(BaseModel):
+    pin: str
+
+
+class RateUpdateRequest(BaseModel):
+    custom_rate: float | None
+    apply_to_all_months: bool = False
+
+
+class PaidUpdateRequest(BaseModel):
+    is_paid: bool
+
+
+class BulkPaidRequest(BaseModel):
+    ids: list[int]
+    is_paid: bool
+
+
+class SyncRequest(BaseModel):
+    month: str | None = None  # YYYY-MM for fetching an entire old/current month
+    start_date: str | None = None
+    end_date: str | None = None
+
+
+class ManualInvoiceRequest(BaseModel):
+    jaze_invoice_id: str | None = None
+    username: str
+    invoice_date: str
+    custom_rate: float | None = None
+
+
+class DefaultRateRequest(BaseModel):
+    default_rate: float | None
+    backfill_empty: bool = True
+
+
+class EnvConfigRequest(BaseModel):
+    api_token: str
+    api_key: str
+    endpoint: str = ""
+    new_pin: str = ""
+
+
+# --- Auth Endpoints ---
+@app.get("/api/auth/status")
+def auth_status(request: Request) -> dict[str, Any]:
+    token = request.cookies.get(SESSION_COOKIE)
+    return {"authenticated": bool(token and token in ACTIVE_SESSIONS)}
+
+
+@app.post("/api/auth/login")
+def auth_login(body: PinLoginRequest, response: Response) -> dict[str, Any]:
+    expected = get_app_pin()
+    if not hmac.compare_digest(body.pin.strip(), expected):
+        raise HTTPException(status_code=401, detail="Galat PIN. Dobara try karein.")
+    token = secrets.token_urlsafe(32)
+    ACTIVE_SESSIONS.add(token)
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 7,
+    )
+    return {"ok": True}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request, response: Response) -> dict[str, Any]:
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        ACTIVE_SESSIONS.discard(token)
+    response.delete_cookie(SESSION_COOKIE)
+    return {"ok": True}
+
+
+# --- App Pages ---
+@app.get("/")
+def serve_home() -> FileResponse:
+    return FileResponse(BASE_DIR / "static" / "index.html")
+
+
+@app.get("/api/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "time_ist": db.now_ist_iso()}
+
+
+# --- Protected Invoice & Sync Endpoints ---
+@app.get("/api/invoices", dependencies=[Depends(require_auth)])
+def list_invoices(month: str = "", search: str = "", status: str = "all") -> dict[str, Any]:
+    target_month = month or datetime.now(IST).strftime("%Y-%m")
+    rows = db.get_monthly_invoices(target_month, search=search, status=status)
+    analytics = db.get_analytics(target_month)
+    months = db.get_available_months()
+    if target_month not in months:
+        months.append(target_month)
+        months.sort(reverse=True)
+
+    return {
+        "month": target_month,
+        "months": months,
+        "rows": rows,
+        "analytics": analytics,
+        "sync_info": {
+            "last_sync_at": db.get_setting("last_sync_at", "Never"),
+            "last_sync_status": db.get_setting("last_sync_status", ""),
+            "last_sync_message": db.get_setting("last_sync_message", ""),
+            "default_rate": db.get_setting("default_rate", ""),
+        },
+    }
+
+
+@app.post("/api/invoices/sync", dependencies=[Depends(require_auth)])
+async def sync_invoices(body: SyncRequest) -> dict[str, Any]:
+    if body.month:
+        try:
+            year, mon = map(int, body.month.split("-"))
+            last_day = calendar.monthrange(year, mon)[1]
+            start_date = f"{year:04d}-{mon:02d}-01"
+            end_date = f"{year:04d}-{mon:02d}-{last_day:02d}"
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid month format (use YYYY-MM)") from exc
+        return await run_sync_range(start_date, end_date, trigger=f"fetch_month:{body.month}")
+
+    today = datetime.now(IST).strftime("%Y-%m-%d")
+    start_date = body.start_date or today
+    end_date = body.end_date or today
+    return await run_sync_range(start_date, end_date, trigger="manual_sync")
+
+
+@app.post("/api/invoices/manual", dependencies=[Depends(require_auth)])
+def add_manual_invoice(body: ManualInvoiceRequest) -> dict[str, Any]:
+    inv_id = body.jaze_invoice_id or f"MAN-{body.username}-{body.invoice_date}-{secrets.token_hex(2)}"
+    inserted, skipped = db.upsert_invoices(
+        [
+            {
+                "jaze_invoice_id": inv_id,
+                "username": body.username,
+                "invoice_date": body.invoice_date,
+                "raw": {"source": "manual"},
+            }
+        ]
+    )
+    if inserted and body.custom_rate is not None:
+        rows = db.get_monthly_invoices(body.invoice_date[:7], search=body.username)
+        for r in rows:
+            if r["jaze_invoice_id"] == inv_id:
+                db.update_custom_rate(r["id"], body.custom_rate, apply_to_all_months=False)
+                break
+    return {"ok": True, "inserted": inserted, "skipped": skipped}
+
+
+@app.patch("/api/invoices/{invoice_id}/rate", dependencies=[Depends(require_auth)])
+def patch_rate(invoice_id: int, body: RateUpdateRequest) -> dict[str, Any]:
+    updated = db.update_custom_rate(
+        invoice_id, body.custom_rate, apply_to_all_months=body.apply_to_all_months
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    return {"ok": True, "invoice": updated}
+
+
+@app.patch("/api/invoices/{invoice_id}/paid", dependencies=[Depends(require_auth)])
+def patch_paid(invoice_id: int, body: PaidUpdateRequest) -> dict[str, Any]:
+    updated = db.set_paid_status(invoice_id, body.is_paid)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    return {"ok": True, "invoice": updated}
+
+
+@app.post("/api/invoices/bulk-paid", dependencies=[Depends(require_auth)])
+def bulk_paid(body: BulkPaidRequest) -> dict[str, Any]:
+    count = db.set_bulk_paid_status(body.ids, body.is_paid)
+    return {"ok": True, "updated": count}
+
+
+@app.delete("/api/invoices/{invoice_id}", dependencies=[Depends(require_auth)])
+def remove_invoice(invoice_id: int) -> dict[str, Any]:
+    if not db.delete_invoice(invoice_id):
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    return {"ok": True}
+
+
+@app.post("/api/settings/default-rate", dependencies=[Depends(require_auth)])
+def update_default_rate(body: DefaultRateRequest) -> dict[str, Any]:
+    updated_count = db.set_default_rate(body.default_rate, backfill_empty=body.backfill_empty)
+    return {"ok": True, "backfilled_rows": updated_count}
+
+
+@app.get("/api/test-jaze", dependencies=[Depends(require_auth)])
+async def test_jaze() -> dict[str, Any]:
+    return await jaze_client.test_connection()
+
+
+@app.post("/api/settings/env", dependencies=[Depends(require_auth)])
+def save_env_settings(body: EnvConfigRequest) -> dict[str, Any]:
+    existing = dotenv_values(ENV_PATH) if ENV_PATH.exists() else {}
+    new_vals = {
+        "JAZE_BASE_URL": existing.get("JAZE_BASE_URL") or "https://live.jazenetworks.com",
+        "JAZE_API_TOKEN": body.api_token.strip() or (existing.get("JAZE_API_TOKEN") or ""),
+        "JAZE_API_KEY": body.api_key.strip() or (existing.get("JAZE_API_KEY") or ""),
+        "JAZE_INVOICES_ENDPOINT": body.endpoint.strip(),
+        "APP_PIN": body.new_pin.strip() or (existing.get("APP_PIN") or "1234"),
+        "SYNC_HOUR_IST": existing.get("SYNC_HOUR_IST") or "14",
+        "SYNC_MINUTE_IST": existing.get("SYNC_MINUTE_IST") or "0",
+        "PORT": existing.get("PORT") or "8000",
+    }
+    lines = [f"{k}={v}" for k, v in new_vals.items()]
+    ENV_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"ok": True, "message": "Settings saved to local .env"}
+
+
+@app.get("/api/export/excel", dependencies=[Depends(require_auth)])
+def export_excel(month: str = "") -> Response:
+    target_month = month or datetime.now(IST).strftime("%Y-%m")
+    rows = db.get_monthly_invoices(target_month)
+    analytics = db.get_analytics(target_month)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = f"Invoices_{target_month}"
+
+    headers = ["Sr. No.", "Username", "Invoice / RC Date", "Custom Rate (INR)", "Status"]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color="EA580C", end_color="EA580C", fill_type="solid")
+    header_font = Font(bold=True, color="FFFFFF")
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    for idx, row in enumerate(rows, start=1):
+        ws.append(
+            [
+                idx,
+                str(row["username"]),
+                str(row["invoice_date"]),
+                float(row["custom_rate"]) if row["custom_rate"] is not None else "",
+                "Paid" if row["is_paid"] else "Unpaid",
+            ]
+        )
+
+    ws.append([])
+    ws.append([
+        "",
+        "Total",
+        int(analytics["total_count"]),
+        float(analytics["total_amount"]),
+        f"Paid: {analytics['paid_count']} | Unpaid: {analytics['unpaid_count']}",
+    ])
+
+    for col in ws.columns:
+        max_len = max((len(str(c.value or "")) for c in col), default=10)
+        ws.column_dimensions[col[0].column_letter].width = max(max_len + 4, 14)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    data = buf.getvalue()
+    filename = f"SpotNet_Invoices_{target_month}.xlsx"
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(len(data)),
+        },
+    )
+
+
+if __name__ == "__main__":
+    import sys
+    import uvicorn
+
+    if sys.stdout is None or sys.stderr is None:
+        log_file = open(BASE_DIR / "app.log", "a", encoding="utf-8")
+        if sys.stdout is None:
+            sys.stdout = log_file
+        if sys.stderr is None:
+            sys.stderr = log_file
+
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run("app:app", host="127.0.0.1", port=port, reload=False, use_colors=False)

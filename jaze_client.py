@@ -1,0 +1,222 @@
+"""Jaze Networks REST API client for fetching invoices by date range."""
+
+from __future__ import annotations
+
+import os
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import httpx
+from dotenv import dotenv_values
+
+IST = ZoneInfo("Asia/Kolkata")
+ENV_PATH = Path(__file__).resolve().parent / ".env"
+
+DEFAULT_CANDIDATE_ENDPOINTS = [
+    "/api/v1/get_all_invoices",
+    "/api/v1/get_invoices",
+    "/api/v1/invoices",
+]
+
+
+def load_jaze_config() -> dict[str, str]:
+    values = dotenv_values(ENV_PATH) if ENV_PATH.exists() else {}
+    return {
+        "base_url": (values.get("JAZE_BASE_URL") or os.getenv("JAZE_BASE_URL") or "https://live.jazenetworks.com").rstrip("/"),
+        "api_token": (values.get("JAZE_API_TOKEN") or os.getenv("JAZE_API_TOKEN") or "").strip(),
+        "api_key": (values.get("JAZE_API_KEY") or os.getenv("JAZE_API_KEY") or "").strip(),
+        "endpoint": (values.get("JAZE_INVOICES_ENDPOINT") or os.getenv("JAZE_INVOICES_ENDPOINT") or "").strip(),
+    }
+
+
+def _extract_records(payload: Any) -> list[dict[str, Any]]:
+    """Extract list of invoice dicts from Jaze response (handles [[{Contact, Invoice}, ...]])."""
+    if isinstance(payload, list):
+        if payload and isinstance(payload[0], list):
+            flat: list[dict[str, Any]] = []
+            for sub in payload:
+                if isinstance(sub, list):
+                    flat.extend(r for r in sub if isinstance(r, dict))
+            return flat
+        return [r for r in payload if isinstance(r, dict)]
+    if isinstance(payload, dict):
+        for key in ("data", "invoices", "records", "result", "results", "items"):
+            val = payload.get(key)
+            if isinstance(val, list):
+                return _extract_records(val)
+            if isinstance(val, dict):
+                nested = _extract_records(val)
+                if nested:
+                    return nested
+    return []
+
+
+def _normalize_invoice(
+    raw: dict[str, Any], user_map: dict[str, str] | None = None
+) -> dict[str, Any] | None:
+    # Jaze /api/v1/get_all_invoices returns {"Contact": {...}, "Invoice": {...}}
+    if "Invoice" in raw and isinstance(raw["Invoice"], dict):
+        inv = raw["Invoice"]
+        contact = raw.get("Contact") if isinstance(raw.get("Contact"), dict) else {}
+        inv_id = inv.get("id") or inv.get("public_number")
+        uid = str(contact.get("user_id") or "").strip()
+        username = (
+            (user_map.get(uid) if user_map and uid else None)
+            or contact.get("person_title")
+            or contact.get("username")
+            or uid
+            or contact.get("first_name")
+        )
+        raw_date = inv.get("create_datetime") or inv.get("create_timestamp") or ""
+    else:
+        inv_id = (
+            raw.get("invoice_id")
+            or raw.get("invoice_no")
+            or raw.get("invoice_number")
+            or raw.get("id")
+        )
+        username = (
+            raw.get("username")
+            or raw.get("user_id")
+            or raw.get("userid")
+            or raw.get("customer_name")
+        )
+        raw_date = (
+            raw.get("invoice_date")
+            or raw.get("create_datetime")
+            or raw.get("date")
+            or raw.get("created_at")
+            or datetime.now(IST).strftime("%Y-%m-%d")
+        )
+
+    if not inv_id or not username:
+        return None
+
+    date_str = str(raw_date).strip()
+    if len(date_str) >= 10:
+        if date_str[2] in ("-", "/") and date_str[5] in ("-", "/"):
+            try:
+                dt = datetime.strptime(date_str[:10].replace("/", "-"), "%d-%m-%Y")
+                date_str = dt.strftime("%Y-%m-%d")
+            except ValueError:
+                date_str = date_str[:10]
+        else:
+            date_str = date_str[:10].replace("/", "-")
+
+    return {
+        "jaze_invoice_id": str(inv_id),
+        "username": str(username),
+        "invoice_date": date_str,
+        "raw": raw,
+    }
+
+
+async def test_connection() -> dict[str, Any]:
+    cfg = load_jaze_config()
+    if not cfg["api_token"] or not cfg["api_key"]:
+        return {
+            "ok": False,
+            "message": "API Token aur API Key .env file me set nahi hain.",
+        }
+
+    candidates = [cfg["endpoint"]] if cfg["endpoint"] else DEFAULT_CANDIDATE_ENDPOINTS
+    async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+        last_status = None
+        last_detail = ""
+        for path in candidates:
+            url = f"{cfg['base_url']}{path if path.startswith('/') else '/' + path}"
+            try:
+                resp = await client.get(url, auth=(cfg["api_token"], cfg["api_key"]))
+                last_status = resp.status_code
+                if resp.status_code == 200:
+                    records = _extract_records(resp.json())
+                    return {
+                        "ok": True,
+                        "endpoint": path,
+                        "message": f"Connected! ({path}) — {len(records)} total invoices available on Jaze.",
+                    }
+                if resp.status_code in (401, 403):
+                    return {
+                        "ok": False,
+                        "status": resp.status_code,
+                        "message": "Authentication failed (401/403). API Token ya Key check karein.",
+                    }
+                last_detail = resp.text[:200]
+            except httpx.HTTPError as exc:
+                last_detail = str(exc)
+
+    return {
+        "ok": False,
+        "status": last_status,
+        "message": f"Connection failed (last status: {last_status}). {last_detail}",
+    }
+
+
+async def fetch_invoices(start_date: str, end_date: str) -> dict[str, Any]:
+    """Fetch invoices from Jaze API and filter to [start_date, end_date] (YYYY-MM-DD)."""
+    cfg = load_jaze_config()
+    if not cfg["api_token"] or not cfg["api_key"]:
+        return {
+            "ok": False,
+            "items": [],
+            "message": "JAZE_API_TOKEN aur JAZE_API_KEY .env me configured nahi hain.",
+        }
+
+    candidates = [cfg["endpoint"]] if cfg["endpoint"] else DEFAULT_CANDIDATE_ENDPOINTS
+    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+        # Build {user_id: username} map from /api/v1/get_users so subscriber username (e.g. spot_rahul) is exact
+        user_map: dict[str, str] = {}
+        try:
+            u_resp = await client.get(
+                f"{cfg['base_url']}/api/v1/get_users",
+                auth=(cfg["api_token"], cfg["api_key"]),
+            )
+            if u_resp.status_code == 200:
+                for u in _extract_records(u_resp.json()):
+                    if u.get("id") and u.get("username"):
+                        user_map[str(u["id"]).strip()] = str(u["username"]).strip()
+        except (httpx.HTTPError, ValueError):
+            pass
+
+        for path in candidates:
+            url = f"{cfg['base_url']}{path if path.startswith('/') else '/' + path}"
+            try:
+                resp = await client.get(
+                    url,
+                    auth=(cfg["api_token"], cfg["api_key"]),
+                    params={"start_date": start_date, "end_date": end_date},
+                )
+                if resp.status_code in (401, 403):
+                    return {
+                        "ok": False,
+                        "items": [],
+                        "message": "Jaze API Auth failed (401/403). Token/Key verify karein.",
+                    }
+                if resp.status_code != 200:
+                    continue
+
+                data = resp.json()
+                raw_records = _extract_records(data)
+                normalized = [
+                    n for n in (_normalize_invoice(r, user_map) for r in raw_records) if n is not None
+                ]
+                filtered = [
+                    n for n in normalized if start_date <= n["invoice_date"] <= end_date
+                ]
+                return {
+                    "ok": True,
+                    "endpoint": path,
+                    "items": filtered,
+                    "raw_count": len(raw_records),
+                    "message": f"Fetched {len(filtered)} invoices ({start_date} to {end_date}) from {path}",
+                }
+            except (httpx.HTTPError, ValueError):
+                continue
+
+    return {
+        "ok": False,
+        "items": [],
+        "message": "Jaze invoice endpoint se valid JSON response nahi mila.",
+    }
