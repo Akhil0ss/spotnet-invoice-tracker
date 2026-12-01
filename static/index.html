@@ -806,7 +806,7 @@
           <option value="today">Today</option>
           <option value="week">Week</option>
         </select>
-        <button id="sortToggleBtn" type="button" class="btn" title="Sort: Old to New" onclick="toggleSortOrder()">↑<span class="btn-label"> Old → New</span></button>
+        <button id="sortToggleBtn" type="button" class="btn" title="Sort: Old to New" onclick="toggleSortOrder()">↕️<span class="btn-label"> Old to New</span></button>
       </div>
 
       <div id="toast" class="toast hidden no-print"></div>
@@ -1061,17 +1061,22 @@
     const btn = document.getElementById("sortToggleBtn");
     if (!btn) return;
     if (sortOrder === "desc") {
-      btn.innerHTML = '↓<span class="btn-label"> New → Old</span>';
-      btn.title = "Sort: New to Old (click to switch)";
+      btn.innerHTML = '↕️<span class="btn-label"> New to Old</span>';
+      btn.style.borderColor = "var(--orange)";
+      btn.style.background = "#ffedd5";
+      btn.title = "Sorted: New to Old (click to switch)";
     } else {
-      btn.innerHTML = '↑<span class="btn-label"> Old → New</span>';
-      btn.title = "Sort: Old to New (click to switch)";
+      btn.innerHTML = '↕️<span class="btn-label"> Old to New</span>';
+      btn.style.borderColor = "";
+      btn.style.background = "";
+      btn.title = "Sorted: Old to New (click to switch)";
     }
   }
 
   function toggleSortOrder() {
     sortOrder = sortOrder === "asc" ? "desc" : "asc";
     updateSortBtn();
+    showToast(sortOrder === "desc" ? "Sorted: New to Old" : "Sorted: Old to New");
     currentPage = 1;
     loadData(false);
   }
