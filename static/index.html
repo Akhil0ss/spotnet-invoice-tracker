@@ -1010,6 +1010,19 @@
     </div>
   </div>
 
+  <!-- Paid / Unpaid Confirmation Square Modal (Single & Bulk) -->
+  <div id="paidConfirmModal" class="modal-backdrop hidden no-print">
+    <div class="modal modal-square">
+      <button class="modal-close" title="Close" onclick="closePaidConfirm()">✕</button>
+      <div id="pcTitle" style="font-size:16px;font-weight:700;color:var(--orange-dark);margin-bottom:6px;">Mark Paid?</div>
+      <div id="pcSub" style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:16px;"></div>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button id="pcYesBtn" type="button" class="btn btn-green" style="min-width:84px;padding:8px 14px;" onclick="executePaidConfirm()">Yes</button>
+        <button type="button" class="btn" style="min-width:84px;padding:8px 14px;" onclick="closePaidConfirm()">No</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Year-End Backup Notice Modal (Dec 21 - Dec 31) -->
   <div id="yearEndModal" class="modal-backdrop hidden no-print">
     <div class="modal">
@@ -1246,24 +1259,10 @@
       const tr = document.createElement("tr");
       tr.className = row.is_paid ? "row-paid" : "row-unpaid";
       const rateVal = row.custom_rate !== null && row.custom_rate !== undefined ? row.custom_rate : "";
-      const isConfirming = pendingConfirmId === row.id;
-
-      let paidHtml = "";
-      if (isConfirming) {
-        const targetState = !row.is_paid;
-        paidHtml = `
-          <span class="confirm-inline">
-            <span>Mark ${targetState ? "Paid" : "Unpaid"}?</span>
-            <button class="btn btn-sm ${targetState ? "btn-green" : "btn-danger"}" onclick="confirmPaid(${row.id}, ${targetState})">Yes</button>
-            <button class="btn btn-sm" onclick="cancelConfirm()">No</button>
-          </span>
-        `;
-      } else {
-        paidHtml = `
-          <input type="checkbox" class="paid-check" ${row.is_paid ? "checked" : ""} onchange="askConfirm(${row.id})" />
-          <span class="badge ${row.is_paid ? "badge-paid" : "badge-unpaid"}">${row.is_paid ? "Paid" : "Unpaid"}</span>
-        `;
-      }
+      const paidHtml = `
+        <input type="checkbox" class="paid-check" ${row.is_paid ? "checked" : ""} onclick="event.preventDefault(); openPaidConfirm('single', ${row.id}, ${!row.is_paid});" />
+        <span class="badge ${row.is_paid ? "badge-paid" : "badge-unpaid"}">${row.is_paid ? "Paid" : "Unpaid"}</span>
+      `;
 
       tr.innerHTML = `
         <td class="col-select"><input type="checkbox" class="sel-check" ${selectedIds.has(row.id) ? "checked" : ""} onchange="toggleSelectRow(${row.id}, this.checked)" /></td>
@@ -1338,34 +1337,56 @@
     }
     bar.classList.remove("hidden");
     document.getElementById("bulkCountLabel").textContent = `${selectedIds.size} selected`;
-    const area = document.getElementById("bulkConfirmArea");
-    if (bulkConfirmTarget === null) {
-      area.innerHTML = `
-        <button class="btn btn-sm btn-green" onclick="askBulkConfirm(true)">✓ Mark Paid</button>
-        <button class="btn btn-sm btn-danger" onclick="askBulkConfirm(false)">✕ Mark Unpaid</button>
-      `;
-    } else {
-      const lbl = bulkConfirmTarget ? "Paid" : "Unpaid";
-      area.innerHTML = `
-        <span class="confirm-inline">
-          <span>Mark ${selectedIds.size} as ${lbl}?</span>
-          <button class="btn btn-sm ${bulkConfirmTarget ? "btn-green" : "btn-danger"}" onclick="confirmBulkPaid(${bulkConfirmTarget})">Yes</button>
-          <button class="btn btn-sm" onclick="cancelBulkConfirm()">No</button>
-        </span>
-      `;
-    }
+    document.getElementById("bulkConfirmArea").innerHTML = `
+      <button class="btn btn-sm btn-green" onclick="openPaidConfirm('bulk', null, true)">✓ Mark Paid</button>
+      <button class="btn btn-sm btn-danger" onclick="openPaidConfirm('bulk', null, false)">✕ Mark Unpaid</button>
+    `;
   }
 
-  function askBulkConfirm(isPaid) { bulkConfirmTarget = isPaid; renderBulkBar(); }
-  function cancelBulkConfirm() { bulkConfirmTarget = null; renderBulkBar(); }
-  async function confirmBulkPaid(isPaid) {
-    const ids = Array.from(selectedIds);
-    bulkConfirmTarget = null;
-    selectedIds.clear();
-    await api("/api/invoices/bulk-paid", {
-      method: "POST",
-      body: JSON.stringify({ ids, is_paid: isPaid }),
-    });
+  let pendingPaidAction = null;
+
+  function openPaidConfirm(mode, id, isPaid) {
+    pendingPaidAction = { mode, id, isPaid };
+    const titleEl = document.getElementById("pcTitle");
+    const subEl = document.getElementById("pcSub");
+    const yesBtn = document.getElementById("pcYesBtn");
+    const lbl = isPaid ? "Paid" : "Unpaid";
+    titleEl.textContent = `Mark as ${lbl}?`;
+    yesBtn.className = `btn ${isPaid ? "btn-green" : "btn-danger"}`;
+    if (mode === "bulk") {
+      subEl.textContent = `${selectedIds.size} selected invoice(s)`;
+    } else {
+      const row = pageRows.find((r) => r.id === id);
+      subEl.textContent = row ? `${row.username} (${row.invoice_date})` : "";
+    }
+    document.getElementById("paidConfirmModal").classList.remove("hidden");
+  }
+
+  function closePaidConfirm() {
+    pendingPaidAction = null;
+    closeModal("paidConfirmModal");
+  }
+
+  async function executePaidConfirm() {
+    if (!pendingPaidAction) return;
+    const { mode, id, isPaid } = pendingPaidAction;
+    pendingPaidAction = null;
+    closeModal("paidConfirmModal");
+    if (mode === "bulk") {
+      const ids = Array.from(selectedIds);
+      selectedIds.clear();
+      await api("/api/invoices/bulk-paid", {
+        method: "POST",
+        body: JSON.stringify({ ids, is_paid: isPaid }),
+      });
+      showToast(`${ids.length} invoice(s) marked ${isPaid ? "Paid" : "Unpaid"}`);
+    } else {
+      await api(`/api/invoices/${id}/paid`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_paid: isPaid }),
+      });
+      showToast(`Marked as ${isPaid ? "Paid" : "Unpaid"}`);
+    }
     loadData(true);
   }
 
@@ -1396,17 +1417,6 @@
 
   function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  }
-
-  function askConfirm(id) { pendingConfirmId = id; renderTable(); }
-  function cancelConfirm() { pendingConfirmId = null; renderTable(); }
-  async function confirmPaid(id, isPaid) {
-    pendingConfirmId = null;
-    await api(`/api/invoices/${id}/paid`, {
-      method: "PATCH",
-      body: JSON.stringify({ is_paid: isPaid }),
-    });
-    loadData(true);
   }
 
   let pendingRateScope = null;
