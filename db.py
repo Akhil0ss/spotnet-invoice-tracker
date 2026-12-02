@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import math
 import os
+import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -18,6 +21,7 @@ load_dotenv(BASE_DIR / ".env")
 DB_PATH = BASE_DIR / "invoices.db"
 
 _PG_CONN: Any = None
+_PG_LOCK = threading.RLock()
 _DB_INITIALIZED = False
 
 
@@ -65,7 +69,7 @@ def _get_pg_conn() -> Any:
 
     if _PG_CONN is not None:
         try:
-            if not _PG_CONN.closed:
+            if not _PG_CONN.closed and not getattr(_PG_CONN, "broken", False):
                 return _PG_CONN
         except Exception:
             pass
@@ -82,12 +86,13 @@ def _get_pg_conn() -> Any:
 def get_conn() -> Iterator[_DBWrapper]:
     if is_postgres():
         global _PG_CONN
-        try:
-            conn = _get_pg_conn()
-            yield _DBWrapper(conn, pg=True)
-        except Exception:
-            _PG_CONN = None
-            raise
+        with _PG_LOCK:
+            try:
+                conn = _get_pg_conn()
+                yield _DBWrapper(conn, pg=True)
+            except Exception:
+                _PG_CONN = None
+                raise
     else:
         conn = sqlite3.connect(DB_PATH)
         conn.row_factory = sqlite3.Row
@@ -191,6 +196,7 @@ def init_db() -> None:
         _ensure_bill_no_column(db)
         db.execute("CREATE INDEX IF NOT EXISTS idx_invoices_month_date ON invoices(month_key, invoice_date, id)")
         db.execute("CREATE INDEX IF NOT EXISTS idx_invoices_username ON invoices(username)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_invoices_unpaid_user ON invoices(is_paid, username)")
         _backfill_missing_bill_numbers(db)
         db.execute(
             """
@@ -953,13 +959,16 @@ def create_ledger_party(
             party = db.fetchone("SELECT * FROM ledger_parties WHERE id = ?", (cur.lastrowid,))
 
         assert party is not None
-        if opening_due and float(opening_due) > 0:
-            od = (opening_date or datetime.now(IST).strftime("%Y-%m-%d")).strip()[:10]
+        if opening_due is not None and float(opening_due) != 0:
+            op_amt = float(opening_due)
+            if not math.isfinite(op_amt) or op_amt <= 0 or op_amt > 1e10:
+                raise ValueError("Opening due must be a valid positive amount")
+            od = _validate_iso_date(opening_date or datetime.now(IST).strftime("%Y-%m-%d"))
             db.execute(
                 "INSERT INTO ledger_entries "
                 "(party_id, username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at) "
                 "VALUES (?, '', ?, 'due', ?, 'Opening', ?, NULL, ?)",
-                (int(party["id"]), od, float(opening_due), "Opening Due", now_str),
+                (int(party["id"]), od, round(op_amt, 2), "Opening Due", now_str),
             )
     return party
 
@@ -1046,6 +1055,28 @@ def get_party_ledger(party_id: int, year: str = "", month: str = "") -> dict[str
     }
 
 
+def _validate_iso_date(raw_date: str) -> str:
+    d = (raw_date or datetime.now(IST).strftime("%Y-%m-%d")).strip()[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+        raise ValueError("Invalid date format (use YYYY-MM-DD)")
+    return d
+
+
+def _validate_ledger_entry_inputs(
+    entry_date: str, entry_type: str, amount: float, payment_mode: str, note: str
+) -> tuple[str, str, float, str, str]:
+    etype = entry_type.strip().lower()
+    if etype not in ("due", "payment", "discount"):
+        raise ValueError("Invalid entry_type (use due, payment, or discount)")
+    amt = float(amount)
+    if not math.isfinite(amt) or amt <= 0 or amt > 1e10:
+        raise ValueError("Amount must be a valid number greater than zero")
+    clean_date = _validate_iso_date(entry_date)
+    mode = (payment_mode or "Cash").strip() or "Cash"
+    clean_note = (note or "").strip()
+    return clean_date, etype, round(amt, 2), mode, clean_note
+
+
 def create_ledger_entry(
     party_id: int,
     entry_date: str,
@@ -1055,16 +1086,10 @@ def create_ledger_entry(
     note: str = "",
 ) -> dict[str, Any]:
     ensure_init()
-    etype = entry_type.strip().lower()
-    if etype not in ("due", "payment", "discount"):
-        raise ValueError("Invalid entry_type (use due, payment, or discount)")
-    if amount <= 0:
-        raise ValueError("Amount must be greater than zero")
-
+    clean_date, etype, amt, mode, clean_note = _validate_ledger_entry_inputs(
+        entry_date, entry_type, amount, payment_mode, note
+    )
     now_str = now_ist_iso()
-    mode = (payment_mode or "Cash").strip() or "Cash"
-    clean_note = (note or "").strip()
-    clean_date = (entry_date or datetime.now(IST).strftime("%Y-%m-%d")).strip()[:10]
 
     with get_conn() as db:
         party = db.fetchone("SELECT id FROM ledger_parties WHERE id = ?", (party_id,))
@@ -1075,14 +1100,14 @@ def create_ledger_entry(
                 "INSERT INTO ledger_entries "
                 "(party_id, username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at) "
                 "VALUES (?, '', ?, ?, ?, ?, ?, NULL, ?) RETURNING *",
-                (party_id, clean_date, etype, float(amount), mode, clean_note, now_str),
+                (party_id, clean_date, etype, amt, mode, clean_note, now_str),
             )
         else:
             cur = db.execute(
                 "INSERT INTO ledger_entries "
                 "(party_id, username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at) "
                 "VALUES (?, '', ?, ?, ?, ?, ?, NULL, ?)",
-                (party_id, clean_date, etype, float(amount), mode, clean_note, now_str),
+                (party_id, clean_date, etype, amt, mode, clean_note, now_str),
             )
             row = db.fetchone("SELECT * FROM ledger_entries WHERE id = ?", (cur.lastrowid,))
     assert row is not None
@@ -1098,15 +1123,9 @@ def update_ledger_entry(
     note: str = "",
 ) -> dict[str, Any] | None:
     ensure_init()
-    etype = entry_type.strip().lower()
-    if etype not in ("due", "payment", "discount"):
-        raise ValueError("Invalid entry_type")
-    if amount <= 0:
-        raise ValueError("Amount must be greater than zero")
-
-    mode = (payment_mode or "Cash").strip() or "Cash"
-    clean_note = (note or "").strip()
-    clean_date = entry_date.strip()[:10]
+    clean_date, etype, amt, mode, clean_note = _validate_ledger_entry_inputs(
+        entry_date, entry_type, amount, payment_mode, note
+    )
 
     with get_conn() as db:
         existing = db.fetchone("SELECT id FROM ledger_entries WHERE id = ?", (entry_id,))
@@ -1115,7 +1134,7 @@ def update_ledger_entry(
         db.execute(
             "UPDATE ledger_entries SET entry_date = ?, entry_type = ?, amount = ?, payment_mode = ?, note = ? "
             "WHERE id = ?",
-            (clean_date, etype, float(amount), mode, clean_note, entry_id),
+            (clean_date, etype, amt, mode, clean_note, entry_id),
         )
         return db.fetchone("SELECT * FROM ledger_entries WHERE id = ?", (entry_id,))
 

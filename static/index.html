@@ -741,6 +741,19 @@
       body.printing-analytics #ledgerTab { display: none !important; }
       body.printing-analytics #analyticsTab { display: block !important; }
       body.printing-analytics #analyticsTab button { display: none !important; }
+      body.printing-analytics .ana-inv-head,
+      body.printing-analytics .ledger-ana-head {
+        display: flex !important;
+        justify-content: center !important;
+        text-align: center !important;
+        margin-bottom: 8px !important;
+      }
+      body.printing-analytics .ana-inv-head h3,
+      body.printing-analytics .ledger-ana-head h3 {
+        width: 100%;
+        text-align: center !important;
+        font-size: 13pt !important;
+      }
       body.printing-analytics .analytics-grid {
         grid-template-columns: repeat(4, 1fr) !important;
         gap: 8px !important;
@@ -1178,14 +1191,15 @@
       font-weight: 600;
     }
     @media (max-width: 720px) {
-      .ledger-filters { flex-wrap: nowrap; gap: 4px; padding: 6px; }
-      #ledgerSearchInput { flex: 1 1 65px !important; min-width: 55px !important; width: auto; font-size: 11px; padding: 5px 6px; }
+      .ledger-filters { flex-wrap: nowrap; gap: 4px; padding: 5px; }
+      #ledgerSearchInput { flex: 1 1 36px !important; min-width: 36px !important; width: auto; font-size: 11px; padding: 5px; }
       #ledgerStatusFilter, #ledgerYearFilter, #ledgerMonthFilter {
         flex: 0 0 auto;
         width: auto;
+        max-width: none;
         min-width: 0;
         font-size: 10.5px;
-        padding: 5px 2px;
+        padding: 5px 1px 5px 3px;
       }
       .ledger-wrap th, .ledger-wrap td { padding: 7px 4px; font-size: 11px; white-space: nowrap; }
       .ledger-wrap th { font-size: 9.5px; letter-spacing: 0; }
@@ -1329,6 +1343,9 @@
 
     <!-- TAB 2: Analytics -->
     <div id="analyticsTab" class="hidden no-print">
+      <div class="ledger-ana-head ana-inv-head">
+        <h3>📊 Invoices Analytics (<span id="anaHeaderPeriod"></span>)</h3>
+      </div>
       <div class="analytics-grid">
         <div class="stat-card">
           <div class="stat-label">📄 Total (<span id="anaMonthLbl"></span>)</div>
@@ -1895,7 +1912,7 @@
     if (activeTab === "ledger") {
       await loadLedger();
       if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
-        await openPartyLedger(currentStmtData.id);
+        await openPartyLedger(currentStmtData.id, false);
       }
       showToast("Ledger refreshed");
       return;
@@ -1963,6 +1980,7 @@
       refreshAnalyticsOnly();
       loadLedgerAnalytics();
     } else if (isLed) {
+      if (typeof _fitLedgerSelects === "function") _fitLedgerSelects();
       loadLedger();
     }
   }
@@ -2429,6 +2447,8 @@
   function renderAnalytics(a) {
     lastAnalyticsData = a;
     document.getElementById("anaMonthLbl").textContent = a.month_key;
+    const hdrPer = document.getElementById("anaHeaderPeriod");
+    if (hdrPer) hdrPer.textContent = _fmtMonthShort(a.month_key) || a.month_key;
     document.getElementById("trendYearLbl").textContent = a.month_key.slice(0, 4);
     document.getElementById("statTotalCount").textContent = a.total_count;
     document.getElementById("statTotalAmt").textContent = `₹${a.total_amount.toLocaleString("en-IN")}`;
@@ -3791,7 +3811,7 @@
             <td class="stmt-col-act" style="text-align:right;">
               <span class="stmt-row-acts">
                 <button type="button" class="btn btn-sm" title="Edit Entry" onclick="openEditLedgerEntry(${it.id})">✏️</button>
-                <button type="button" class="btn btn-danger btn-sm" title="Delete Entry" onclick="confirmDeleteLedgerEntry(${it.id}, '${escapeHtml(it.title)} — ${fmtINR(it.amount)}')">🗑</button>
+                <button type="button" class="btn btn-danger btn-sm" title="Delete Entry" onclick="confirmDeleteLedgerEntry(${it.id})">🗑</button>
               </span>
             </td>
           </tr>
@@ -3987,7 +4007,9 @@
     closeModal("ledgerDelModal");
   }
 
-  function confirmDeleteLedgerEntry(entryId, label) {
+  function confirmDeleteLedgerEntry(entryId) {
+    const it = (currentStmtData && currentStmtData.items || []).find((x) => x.id === entryId);
+    const label = it ? `${it.title} — ${fmtINR(it.amount)}${it.note ? ` (${it.note})` : ""}` : "";
     openSensitiveConfirm({
       kind: "entry",
       id: entryId,
@@ -4217,16 +4239,48 @@
     }, 60);
   }
 
+  function _initLedgerYears() {
+    const yrEl = document.getElementById("ledgerYearFilter");
+    if (!yrEl) return;
+    const prev = yrEl.value;
+    const nowYr = new Date().getFullYear();
+    const yrs = [String(nowYr), String(nowYr - 1), String(nowYr - 2)];
+    yrEl.innerHTML = '<option value="">All Yr</option>' + yrs.map((y) => `<option value="${y}">${y}</option>`).join("");
+    if ([...yrEl.options].some((o) => o.value === prev)) yrEl.value = prev;
+  }
+
+  function _fitLedgerSelects() {
+    const cvs = _fitLedgerSelects._c || (_fitLedgerSelects._c = document.createElement("canvas"));
+    const ctx = cvs.getContext("2d");
+    ["ledgerStatusFilter", "ledgerYearFilter", "ledgerMonthFilter"].forEach((id) => {
+      const sel = document.getElementById(id);
+      if (!sel || !ctx) return;
+      const cs = getComputedStyle(sel);
+      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const opt = sel.options[sel.selectedIndex];
+      const txt = opt ? opt.textContent : "";
+      const w = Math.ceil(ctx.measureText(txt).width);
+      sel.style.width = `${w + 26}px`;
+    });
+  }
+
+  _initLedgerYears();
+  _fitLedgerSelects();
+
   document.getElementById("ledgerSearchInput").addEventListener("input", () => {
     clearTimeout(ledgerSearchTimer);
     ledgerSearchTimer = setTimeout(() => loadLedger(true), 250);
   });
-  document.getElementById("ledgerStatusFilter").addEventListener("change", () => loadLedger(true));
+  document.getElementById("ledgerStatusFilter").addEventListener("change", () => {
+    _fitLedgerSelects();
+    loadLedger(true);
+  });
   document.getElementById("ledgerYearFilter").addEventListener("change", () => {
     if (!document.getElementById("ledgerYearFilter").value) {
       const moEl = document.getElementById("ledgerMonthFilter");
       if (moEl) moEl.value = "";
     }
+    _fitLedgerSelects();
     loadLedger(true);
   });
   document.getElementById("ledgerMonthFilter").addEventListener("change", () => {
@@ -4236,6 +4290,7 @@
       const fallbackYr = (currentMonth || new Date().toISOString().slice(0, 7)).slice(0, 4);
       if ([...yrEl.options].some((o) => o.value === fallbackYr)) yrEl.value = fallbackYr;
     }
+    _fitLedgerSelects();
     loadLedger(true);
   });
 

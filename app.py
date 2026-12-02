@@ -232,10 +232,27 @@ def auth_status(request: Request) -> dict[str, Any]:
     return {"authenticated": _verify_session(request.cookies.get(SESSION_COOKIE))}
 
 
+_LOGIN_FAILURES: dict[str, tuple[int, float]] = {}
+
+
+def _client_ip(request: Request) -> str:
+    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    return fwd or (request.client.host if request.client else "unknown")
+
+
 @app.post("/api/auth/login")
-def auth_login(body: PinLoginRequest, response: Response) -> dict[str, Any]:
+def auth_login(body: PinLoginRequest, request: Request, response: Response) -> dict[str, Any]:
+    ip = _client_ip(request)
+    fails, lock_until = _LOGIN_FAILURES.get(ip, (0, 0.0))
+    now_ts = time.time()
+    if lock_until > now_ts:
+        wait_s = max(1, int(lock_until - now_ts))
+        raise HTTPException(status_code=429, detail=f"Too many failed attempts. Try again in {wait_s}s.")
     if not check_app_pin(body.pin):
+        fails += 1
+        _LOGIN_FAILURES[ip] = (fails, now_ts + 30.0 if fails >= 5 else 0.0)
         raise HTTPException(status_code=401, detail="Invalid PIN. Please try again.")
+    _LOGIN_FAILURES.pop(ip, None)
     ttl = 60 * 60 * 24 * 7
     token = _sign_session(int(time.time()) + ttl)
     response.set_cookie(
@@ -351,8 +368,11 @@ def list_year_invoices(year: str = "") -> dict[str, Any]:
 
 @app.post("/api/admin/year-cleanup", dependencies=[Depends(require_auth)])
 def year_cleanup(body: YearCleanupRequest) -> dict[str, Any]:
-    deleted = db.cleanup_year_invoices(body.year.strip())
-    return {"ok": True, "year": body.year.strip(), "deleted": deleted}
+    yr = body.year.strip()
+    if len(yr) != 4 or not yr.isdigit():
+        raise HTTPException(status_code=400, detail="Valid 4-digit year required")
+    deleted = db.cleanup_year_invoices(yr)
+    return {"ok": True, "year": yr, "deleted": deleted}
 
 
 @app.post("/api/invoices/manual", dependencies=[Depends(require_auth)])
