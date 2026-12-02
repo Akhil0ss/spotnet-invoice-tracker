@@ -222,9 +222,21 @@ def init_db() -> None:
         )
         db.execute(
             f"""
+            CREATE TABLE IF NOT EXISTS ledger_parties (
+                id {pk_col},
+                party_name TEXT NOT NULL,
+                phone TEXT NOT NULL DEFAULT '',
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        db.execute(
+            f"""
             CREATE TABLE IF NOT EXISTS ledger_entries (
                 id {pk_col},
-                username TEXT NOT NULL,
+                party_id INTEGER,
+                username TEXT NOT NULL DEFAULT '',
                 entry_date TEXT NOT NULL,
                 entry_type TEXT NOT NULL,
                 amount DOUBLE PRECISION NOT NULL,
@@ -235,7 +247,13 @@ def init_db() -> None:
             )
             """
         )
-        db.execute("CREATE INDEX IF NOT EXISTS idx_ledger_user_date ON ledger_entries(username, entry_date, id)")
+        if is_postgres():
+            db.execute("ALTER TABLE ledger_entries ADD COLUMN IF NOT EXISTS party_id INTEGER")
+        else:
+            lcols = db.fetchall("PRAGMA table_info(ledger_entries)")
+            if not any(c["name"] == "party_id" for c in lcols):
+                db.execute("ALTER TABLE ledger_entries ADD COLUMN party_id INTEGER")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_ledger_party_date ON ledger_entries(party_id, entry_date, id)")
     _DB_INITIALIZED = True
 
 
@@ -505,6 +523,31 @@ def get_invoices_page(
                 params,
             )
 
+        if rows:
+            unames = sorted({r["username"] for r in rows})
+            u_ph = ",".join("?" for _ in unames)
+            unpaid_rows = db.fetchall(
+                f"SELECT id, username, month_key, invoice_date, COALESCE(bill_no, '') AS bill_no, "
+                f"COALESCE(custom_rate, 0) AS custom_rate FROM invoices "
+                f"WHERE is_paid = 0 AND username IN ({u_ph}) ORDER BY invoice_date ASC, id ASC",
+                unames,
+            )
+            unpaid_by_u: dict[str, list[dict[str, Any]]] = {}
+            for ur in unpaid_rows:
+                unpaid_by_u.setdefault(ur["username"], []).append(ur)
+            for r in rows:
+                r_mk = r["month_key"]
+                r["prev_unpaid"] = [
+                    {
+                        "month_key": u["month_key"],
+                        "bill_no": u["bill_no"],
+                        "invoice_date": u["invoice_date"],
+                        "amount": float(u["custom_rate"] or 0),
+                    }
+                    for u in unpaid_by_u.get(r["username"], [])
+                    if u["month_key"] < r_mk and float(u["custom_rate"] or 0) > 0
+                ]
+
         analytics = _get_analytics_with(db, month_key) if include_analytics else None
 
     return {
@@ -682,111 +725,51 @@ def delete_invoice(invoice_id: int) -> bool:
         return cur.rowcount > 0
 
 
-# --- Customer Ledger (Paid / Unpaid / Part-Pay / Dues CRUD) ---
+# --- Independent Business Ledger (Parties & Transactions CRUD — zero link to ISP Invoices) ---
 
-def _compute_user_ledger_totals(
-    user_invoices: list[dict[str, Any]],
-    user_entries: list[dict[str, Any]],
-) -> dict[str, Any]:
-    """Compute consistent billed, paid, part-paid, due, and advance totals without double counting."""
-    linked_pay_by_inv: dict[int, float] = {}
-    extra_charges = 0.0
-    unlinked_pay = 0.0
-    manual_pay_count = 0
+def _compute_party_totals(party_entries: list[dict[str, Any]]) -> dict[str, Any]:
+    total_due_billed = 0.0
+    total_paid = 0.0
+    due_count = 0
+    pay_count = 0
 
-    for ent in user_entries:
+    for ent in party_entries:
         etype = ent["entry_type"]
         amt = float(ent["amount"] or 0.0)
-        inv_id = ent.get("invoice_id")
-        if etype == "charge":
-            extra_charges += amt
+        if etype == "due":
+            total_due_billed += amt
+            due_count += 1
         elif etype in ("payment", "discount"):
-            if etype == "payment":
-                manual_pay_count += 1
-            if inv_id is not None:
-                linked_pay_by_inv[int(inv_id)] = linked_pay_by_inv.get(int(inv_id), 0.0) + amt
-            else:
-                unlinked_pay += amt
+            total_paid += amt
+            pay_count += 1
 
-    inv_billed = 0.0
-    inv_paid_effective = 0.0
-    paid_bills = 0
-    unpaid_bills = 0
-    part_paid_bills = 0
-
-    for inv in user_invoices:
-        rate = float(inv["custom_rate"] or 0.0)
-        inv_billed += rate
-        linked = linked_pay_by_inv.get(int(inv["id"]), 0.0)
-        if inv["is_paid"]:
-            paid_bills += 1
-            inv_paid_effective += max(rate, linked)
-        else:
-            unpaid_bills += 1
-            if linked > 0:
-                part_paid_bills += 1
-            inv_paid_effective += linked
-
-    total_billed = round(inv_billed + extra_charges, 2)
-    total_paid = round(inv_paid_effective + unlinked_pay, 2)
-    net = round(total_billed - total_paid, 2)
+    total_due_billed = round(total_due_billed, 2)
+    total_paid = round(total_paid, 2)
+    net = round(total_due_billed - total_paid, 2)
     balance_due = round(max(0.0, net), 2)
     advance = round(max(0.0, -net), 2)
 
     if advance > 0:
-        ledger_status = "advance"
+        status = "advance"
     elif balance_due <= 0.009:
-        ledger_status = "settled"
-    elif total_paid > 0 and (part_paid_bills > 0 or unlinked_pay > 0 or paid_bills > 0):
-        # Differentiate pure unpaid (all open/no part pay) vs part paid
-        has_partial_credit = part_paid_bills > 0 or (unlinked_pay > 0 and unpaid_bills + (1 if extra_charges > 0 else 0) > 0)
-        ledger_status = "part_paid" if has_partial_credit else "due"
+        status = "settled"
+    elif total_paid > 0:
+        status = "part_paid"
     else:
-        ledger_status = "due"
+        status = "due"
 
-    last_inv_date = max((str(i["invoice_date"]) for i in user_invoices), default="")
-    last_ent_date = max((str(e["entry_date"]) for e in user_entries), default="")
-    last_activity = max(last_inv_date, last_ent_date)
-
+    last_date = max((str(e["entry_date"]) for e in party_entries), default="")
     return {
-        "total_bills": len(user_invoices),
-        "paid_bills": paid_bills,
-        "unpaid_bills": unpaid_bills,
-        "part_paid_bills": part_paid_bills,
-        "manual_entries_count": len(user_entries),
-        "manual_pay_count": manual_pay_count,
-        "inv_billed": round(inv_billed, 2),
-        "extra_charges": round(extra_charges, 2),
-        "total_billed": total_billed,
+        "entries_count": len(party_entries),
+        "due_count": due_count,
+        "pay_count": pay_count,
+        "total_billed": total_due_billed,
         "total_paid": total_paid,
         "balance_due": balance_due,
         "advance": advance,
-        "status": ledger_status,
-        "last_activity": last_activity,
-        "linked_pay_by_inv": linked_pay_by_inv,
+        "status": status,
+        "last_activity": last_date,
     }
-
-
-def _sync_invoice_paid_from_entries(db: _DBWrapper, invoice_id: int | None, allow_unmark: bool = False) -> None:
-    """Sync invoice Paid status with linked payment/discount entries."""
-    if invoice_id is None:
-        return
-    inv = db.fetchone("SELECT id, custom_rate, is_paid FROM invoices WHERE id = ?", (invoice_id,))
-    if not inv or inv["custom_rate"] is None:
-        return
-    rate = float(inv["custom_rate"])
-    if rate <= 0:
-        return
-    row = db.fetchone(
-        "SELECT COALESCE(SUM(amount), 0) AS s FROM ledger_entries "
-        "WHERE invoice_id = ? AND entry_type IN ('payment', 'discount')",
-        (invoice_id,),
-    )
-    paid_sum = float(row["s"]) if row else 0.0
-    if paid_sum + 0.01 >= rate and not inv["is_paid"]:
-        db.execute("UPDATE invoices SET is_paid = 1 WHERE id = ?", (invoice_id,))
-    elif allow_unmark and paid_sum + 0.01 < rate and inv["is_paid"]:
-        db.execute("UPDATE invoices SET is_paid = 0 WHERE id = ?", (invoice_id,))
 
 
 def get_ledger_overview(
@@ -796,69 +779,47 @@ def get_ledger_overview(
 ) -> dict[str, Any]:
     ensure_init()
     yr = year.strip()
-    yr_filter_inv = "WHERE substr(month_key, 1, 4) = ?" if yr else ""
-    yr_filter_ent = "WHERE substr(entry_date, 1, 4) = ?" if yr else ""
-    yr_params: tuple[Any, ...] = (yr,) if yr else ()
-
     with get_conn() as db:
-        invs = db.fetchall(
-            f"SELECT id, COALESCE(bill_no, '') AS bill_no, username, invoice_date, month_key, custom_rate, is_paid "
-            f"FROM invoices {yr_filter_inv} ORDER BY invoice_date ASC, id ASC",
-            yr_params,
+        parties = db.fetchall(
+            "SELECT id, party_name, phone, note, created_at FROM ledger_parties ORDER BY id ASC"
         )
-        entries = db.fetchall(
-            f"SELECT id, username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at "
-            f"FROM ledger_entries {yr_filter_ent} ORDER BY entry_date ASC, id ASC",
-            yr_params,
-        )
-        profiles = db.fetchall("SELECT username, bill_name, bill_address, bill_phone FROM customer_profiles")
-        rates = db.fetchall("SELECT username, custom_rate FROM user_rates")
-        all_users_rows = db.fetchall(
-            "SELECT DISTINCT username FROM invoices UNION SELECT DISTINCT username FROM ledger_entries ORDER BY username ASC"
-        )
+        if yr:
+            entries = db.fetchall(
+                "SELECT id, party_id, entry_date, entry_type, amount, payment_mode, note, created_at "
+                "FROM ledger_entries WHERE party_id IS NOT NULL AND substr(entry_date, 1, 4) = ? "
+                "ORDER BY entry_date ASC, id ASC",
+                (yr,),
+            )
+        else:
+            entries = db.fetchall(
+                "SELECT id, party_id, entry_date, entry_type, amount, payment_mode, note, created_at "
+                "FROM ledger_entries WHERE party_id IS NOT NULL ORDER BY entry_date ASC, id ASC"
+            )
 
-    prof_map = {p["username"]: p for p in profiles}
-    rate_map = {r["username"]: float(r["custom_rate"]) for r in rates}
-
-    invs_by_u: dict[str, list[dict[str, Any]]] = {}
-    for inv in invs:
-        invs_by_u.setdefault(inv["username"], []).append(inv)
-    ents_by_u: dict[str, list[dict[str, Any]]] = {}
+    ents_by_p: dict[int, list[dict[str, Any]]] = {}
     for ent in entries:
-        ents_by_u.setdefault(ent["username"], []).append(ent)
+        pid = int(ent["party_id"])
+        ents_by_p.setdefault(pid, []).append(ent)
 
-    all_usernames = sorted(set(invs_by_u.keys()) | set(ents_by_u.keys()))
     rows_all: list[dict[str, Any]] = []
-    for u in all_usernames:
-        prof = prof_map.get(u, {})
-        calc = _compute_user_ledger_totals(invs_by_u.get(u, []), ents_by_u.get(u, []))
+    for p in parties:
+        pid = int(p["id"])
+        calc = _compute_party_totals(ents_by_p.get(pid, []))
         rows_all.append(
             {
-                "username": u,
-                "bill_name": prof.get("bill_name", ""),
-                "bill_address": prof.get("bill_address", ""),
-                "bill_phone": prof.get("bill_phone", ""),
-                "default_rate": rate_map.get(u),
-                "total_bills": calc["total_bills"],
-                "paid_bills": calc["paid_bills"],
-                "unpaid_bills": calc["unpaid_bills"],
-                "manual_entries_count": calc["manual_entries_count"],
-                "inv_billed": calc["inv_billed"],
-                "extra_charges": calc["extra_charges"],
-                "total_billed": calc["total_billed"],
-                "total_paid": calc["total_paid"],
-                "balance_due": calc["balance_due"],
-                "advance": calc["advance"],
-                "status": calc["status"],
-                "last_activity": calc["last_activity"],
+                "id": pid,
+                "party_name": p["party_name"],
+                "phone": p["phone"],
+                "note": p["note"],
+                **calc,
             }
         )
 
     summary = {
-        "customers_count": len(rows_all),
-        "due_customers": sum(1 for r in rows_all if r["balance_due"] > 0),
-        "part_paid_customers": sum(1 for r in rows_all if r["status"] == "part_paid"),
-        "settled_customers": sum(1 for r in rows_all if r["balance_due"] <= 0.009),
+        "parties_count": len(rows_all),
+        "due_parties": sum(1 for r in rows_all if r["balance_due"] > 0),
+        "part_paid_parties": sum(1 for r in rows_all if r["status"] == "part_paid"),
+        "settled_parties": sum(1 for r in rows_all if r["balance_due"] <= 0.009),
         "total_billed": round(sum(r["total_billed"] for r in rows_all), 2),
         "total_paid": round(sum(r["total_paid"] for r in rows_all), 2),
         "total_due": round(sum(r["balance_due"] for r in rows_all), 2),
@@ -869,7 +830,7 @@ def get_ledger_overview(
     filtered = []
     for r in rows_all:
         if q:
-            hay = f"{r['username']} {r['bill_name']} {r['bill_phone']}".lower()
+            hay = f"{r['party_name']} {r['phone']} {r['note']}".lower()
             if q not in hay:
                 continue
         if status == "due_all" and r["balance_due"] <= 0.009:
@@ -884,168 +845,159 @@ def get_ledger_overview(
             continue
         filtered.append(r)
 
-    filtered.sort(key=lambda r: (-r["balance_due"], r["username"].lower()))
-
+    filtered.sort(key=lambda r: (-r["balance_due"], r["party_name"].lower()))
     return {
         "year": yr or "all",
         "summary": summary,
         "rows": filtered,
-        "all_usernames": [r["username"] for r in all_users_rows],
     }
 
 
-def get_customer_ledger(username: str, year: str = "") -> dict[str, Any]:
+def create_ledger_party(
+    party_name: str,
+    phone: str = "",
+    note: str = "",
+    opening_due: float = 0.0,
+    opening_date: str = "",
+) -> dict[str, Any]:
     ensure_init()
-    uname = username.strip()
-    yr = year.strip()
+    name = party_name.strip()
+    if not name:
+        raise ValueError("Party name is required")
+    now_str = now_ist_iso()
+    clean_phone = (phone or "").strip()
+    clean_note = (note or "").strip()
+
     with get_conn() as db:
-        if yr:
-            invs = db.fetchall(
-                "SELECT id, COALESCE(bill_no, '') AS bill_no, username, invoice_date, month_key, custom_rate, is_paid "
-                "FROM invoices WHERE username = ? AND substr(month_key, 1, 4) = ? ORDER BY invoice_date ASC, id ASC",
-                (uname, yr),
-            )
-            entries = db.fetchall(
-                "SELECT id, username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at "
-                "FROM ledger_entries WHERE username = ? AND substr(entry_date, 1, 4) = ? ORDER BY entry_date ASC, id ASC",
-                (uname, yr),
+        if db._pg:
+            party = db.fetchone(
+                "INSERT INTO ledger_parties (party_name, phone, note, created_at) "
+                "VALUES (?, ?, ?, ?) RETURNING *",
+                (name, clean_phone, clean_note, now_str),
             )
         else:
-            invs = db.fetchall(
-                "SELECT id, COALESCE(bill_no, '') AS bill_no, username, invoice_date, month_key, custom_rate, is_paid "
-                "FROM invoices WHERE username = ? ORDER BY invoice_date ASC, id ASC",
-                (uname,),
+            cur = db.execute(
+                "INSERT INTO ledger_parties (party_name, phone, note, created_at) VALUES (?, ?, ?, ?)",
+                (name, clean_phone, clean_note, now_str),
             )
+            party = db.fetchone("SELECT * FROM ledger_parties WHERE id = ?", (cur.lastrowid,))
+
+        assert party is not None
+        if opening_due and float(opening_due) > 0:
+            od = (opening_date or datetime.now(IST).strftime("%Y-%m-%d")).strip()[:10]
+            db.execute(
+                "INSERT INTO ledger_entries "
+                "(party_id, username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at) "
+                "VALUES (?, '', ?, 'due', ?, 'Opening', ?, NULL, ?)",
+                (int(party["id"]), od, float(opening_due), "Opening Due", now_str),
+            )
+    return party
+
+
+def update_ledger_party(
+    party_id: int, party_name: str, phone: str = "", note: str = ""
+) -> dict[str, Any] | None:
+    ensure_init()
+    name = party_name.strip()
+    if not name:
+        raise ValueError("Party name is required")
+    with get_conn() as db:
+        existing = db.fetchone("SELECT id FROM ledger_parties WHERE id = ?", (party_id,))
+        if not existing:
+            return None
+        db.execute(
+            "UPDATE ledger_parties SET party_name = ?, phone = ?, note = ? WHERE id = ?",
+            (name, (phone or "").strip(), (note or "").strip(), party_id),
+        )
+        return db.fetchone("SELECT * FROM ledger_parties WHERE id = ?", (party_id,))
+
+
+def delete_ledger_party(party_id: int) -> bool:
+    ensure_init()
+    with get_conn() as db:
+        db.execute("DELETE FROM ledger_entries WHERE party_id = ?", (party_id,))
+        cur = db.execute("DELETE FROM ledger_parties WHERE id = ?", (party_id,))
+        return cur.rowcount > 0
+
+
+def get_party_ledger(party_id: int, year: str = "") -> dict[str, Any] | None:
+    ensure_init()
+    yr = year.strip()
+    with get_conn() as db:
+        party = db.fetchone(
+            "SELECT id, party_name, phone, note, created_at FROM ledger_parties WHERE id = ?",
+            (party_id,),
+        )
+        if not party:
+            return None
+        if yr:
             entries = db.fetchall(
-                "SELECT id, username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at "
-                "FROM ledger_entries WHERE username = ? ORDER BY entry_date ASC, id ASC",
-                (uname,),
+                "SELECT id, party_id, entry_date, entry_type, amount, payment_mode, note, created_at "
+                "FROM ledger_entries WHERE party_id = ? AND substr(entry_date, 1, 4) = ? "
+                "ORDER BY entry_date ASC, id ASC",
+                (party_id, yr),
             )
-        prof = db.fetchone(
-            "SELECT bill_name, bill_address, bill_phone FROM customer_profiles WHERE username = ?",
-            (uname,),
-        )
-        ur = db.fetchone("SELECT custom_rate FROM user_rates WHERE username = ?", (uname,))
+        else:
+            entries = db.fetchall(
+                "SELECT id, party_id, entry_date, entry_type, amount, payment_mode, note, created_at "
+                "FROM ledger_entries WHERE party_id = ? ORDER BY entry_date ASC, id ASC",
+                (party_id,),
+            )
 
-    calc = _compute_user_ledger_totals(invs, entries)
-    linked_pay = calc["linked_pay_by_inv"]
-    inv_map = {int(i["id"]): i for i in invs}
-
-    # Build chronological statement rows so Running Balance ends cleanly at (total_billed - total_paid)
-    raw_items: list[dict[str, Any]] = []
-    for inv in invs:
-        inv_id = int(inv["id"])
-        amt = float(inv["custom_rate"] or 0.0)
-        lpay = linked_pay.get(inv_id, 0.0)
-        direct_settled_credit = round(max(0.0, amt - lpay), 2) if inv["is_paid"] else 0.0
-        raw_items.append(
-            {
-                "kind": "invoice",
-                "sort_order": 0,
-                "id": inv_id,
-                "invoice_id": inv_id,
-                "date": inv["invoice_date"],
-                "ref": inv["bill_no"] or inv["month_key"],
-                "title": f"Broadband Bill ({inv['month_key']})",
-                "mode": "",
-                "note": "Paid" if inv["is_paid"] else (f"Part Paid ₹{lpay:g}" if lpay > 0 else "Unpaid"),
-                "debit": round(amt, 2),
-                "credit": direct_settled_credit,
-                "is_paid": bool(inv["is_paid"]),
-                "part_paid": round(lpay, 2),
-                "due_left": 0.0 if inv["is_paid"] else round(max(0.0, amt - lpay), 2),
-            }
-        )
-
+    calc = _compute_party_totals(entries)
+    items: list[dict[str, Any]] = []
+    running = 0.0
     for ent in entries:
         etype = ent["entry_type"]
         amt = round(float(ent["amount"] or 0.0), 2)
-        linked_inv = inv_map.get(int(ent["invoice_id"])) if ent.get("invoice_id") is not None else None
-        inv_ref = f" ({linked_inv['bill_no']})" if linked_inv and linked_inv.get("bill_no") else ""
-        if etype == "charge":
-            title = f"Extra Charge / Due{inv_ref}"
+        if etype == "due":
+            title = "Due / Udhar / Bill"
             debit, credit = amt, 0.0
         elif etype == "discount":
-            title = f"Discount / Adjustment{inv_ref}"
+            title = "Discount / Adjustment"
             debit, credit = 0.0, amt
         else:
-            title = f"Payment Received{inv_ref}"
+            title = "Payment / Part-Pay Received"
             debit, credit = 0.0, amt
-        raw_items.append(
+        running = round(running + debit - credit, 2)
+        items.append(
             {
-                "kind": "entry",
-                "sort_order": 1,
                 "id": int(ent["id"]),
                 "entry_type": etype,
-                "invoice_id": ent.get("invoice_id"),
                 "date": ent["entry_date"],
-                "ref": f"TXN-{ent['id']}",
                 "title": title,
                 "mode": ent.get("payment_mode") or "Cash",
                 "note": ent.get("note") or "",
+                "amount": amt,
                 "debit": debit,
                 "credit": credit,
-                "amount": amt,
+                "running_balance": running,
             }
         )
 
-    raw_items.sort(key=lambda x: (x["date"], x["sort_order"], x["id"]))
-    running = 0.0
-    for item in raw_items:
-        running = round(running + item["debit"] - item["credit"], 2)
-        item["running_balance"] = running
-
-    unpaid_invs = [
-        {
-            "id": int(i["id"]),
-            "bill_no": i["bill_no"],
-            "invoice_date": i["invoice_date"],
-            "month_key": i["month_key"],
-            "amount": float(i["custom_rate"] or 0.0),
-            "paid_so_far": round(linked_pay.get(int(i["id"]), 0.0), 2),
-            "due_left": round(max(0.0, float(i["custom_rate"] or 0.0) - linked_pay.get(int(i["id"]), 0.0)), 2),
-        }
-        for i in invs
-        if not i["is_paid"]
-    ]
-
     return {
-        "username": uname,
+        "id": int(party["id"]),
+        "party_name": party["party_name"],
+        "phone": party["phone"],
+        "note": party["note"],
         "year": yr or "all",
-        "bill_name": prof["bill_name"] if prof else "",
-        "bill_address": prof["bill_address"] if prof else "",
-        "bill_phone": prof["bill_phone"] if prof else "",
-        "default_rate": float(ur["custom_rate"]) if ur else None,
-        "summary": {
-            "total_bills": calc["total_bills"],
-            "paid_bills": calc["paid_bills"],
-            "unpaid_bills": calc["unpaid_bills"],
-            "total_billed": calc["total_billed"],
-            "extra_charges": calc["extra_charges"],
-            "total_paid": calc["total_paid"],
-            "balance_due": calc["balance_due"],
-            "advance": calc["advance"],
-            "status": calc["status"],
-        },
-        "unpaid_invoices": unpaid_invs,
-        "items": raw_items,
+        "summary": calc,
+        "items": items,
     }
 
 
 def create_ledger_entry(
-    username: str,
+    party_id: int,
     entry_date: str,
     entry_type: str,
     amount: float,
     payment_mode: str = "Cash",
     note: str = "",
-    invoice_id: int | None = None,
 ) -> dict[str, Any]:
     ensure_init()
-    uname = username.strip()
     etype = entry_type.strip().lower()
-    if etype not in ("payment", "charge", "discount"):
-        raise ValueError("Invalid entry_type")
+    if etype not in ("due", "payment", "discount"):
+        raise ValueError("Invalid entry_type (use due, payment, or discount)")
     if amount <= 0:
         raise ValueError("Amount must be greater than zero")
 
@@ -1055,28 +1007,24 @@ def create_ledger_entry(
     clean_date = (entry_date or datetime.now(IST).strftime("%Y-%m-%d")).strip()[:10]
 
     with get_conn() as db:
+        party = db.fetchone("SELECT id FROM ledger_parties WHERE id = ?", (party_id,))
+        if not party:
+            raise ValueError("Party not found")
         if db._pg:
             row = db.fetchone(
-                """
-                INSERT INTO ledger_entries
-                    (username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING *
-                """,
-                (uname, clean_date, etype, float(amount), mode, clean_note, invoice_id, now_str),
+                "INSERT INTO ledger_entries "
+                "(party_id, username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at) "
+                "VALUES (?, '', ?, ?, ?, ?, ?, NULL, ?) RETURNING *",
+                (party_id, clean_date, etype, float(amount), mode, clean_note, now_str),
             )
         else:
             cur = db.execute(
-                """
-                INSERT INTO ledger_entries
-                    (username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (uname, clean_date, etype, float(amount), mode, clean_note, invoice_id, now_str),
+                "INSERT INTO ledger_entries "
+                "(party_id, username, entry_date, entry_type, amount, payment_mode, note, invoice_id, created_at) "
+                "VALUES (?, '', ?, ?, ?, ?, ?, NULL, ?)",
+                (party_id, clean_date, etype, float(amount), mode, clean_note, now_str),
             )
             row = db.fetchone("SELECT * FROM ledger_entries WHERE id = ?", (cur.lastrowid,))
-        if etype in ("payment", "discount") and invoice_id is not None:
-            _sync_invoice_paid_from_entries(db, invoice_id)
     assert row is not None
     return row
 
@@ -1088,11 +1036,10 @@ def update_ledger_entry(
     amount: float,
     payment_mode: str = "Cash",
     note: str = "",
-    invoice_id: int | None = None,
 ) -> dict[str, Any] | None:
     ensure_init()
     etype = entry_type.strip().lower()
-    if etype not in ("payment", "charge", "discount"):
+    if etype not in ("due", "payment", "discount"):
         raise ValueError("Invalid entry_type")
     if amount <= 0:
         raise ValueError("Amount must be greater than zero")
@@ -1102,50 +1049,39 @@ def update_ledger_entry(
     clean_date = entry_date.strip()[:10]
 
     with get_conn() as db:
-        existing = db.fetchone("SELECT id, invoice_id FROM ledger_entries WHERE id = ?", (entry_id,))
+        existing = db.fetchone("SELECT id FROM ledger_entries WHERE id = ?", (entry_id,))
         if not existing:
             return None
-        old_inv_id = existing.get("invoice_id")
         db.execute(
-            """
-            UPDATE ledger_entries
-            SET entry_date = ?, entry_type = ?, amount = ?, payment_mode = ?, note = ?, invoice_id = ?
-            WHERE id = ?
-            """,
-            (clean_date, etype, float(amount), mode, clean_note, invoice_id, entry_id),
+            "UPDATE ledger_entries SET entry_date = ?, entry_type = ?, amount = ?, payment_mode = ?, note = ? "
+            "WHERE id = ?",
+            (clean_date, etype, float(amount), mode, clean_note, entry_id),
         )
-        if old_inv_id is not None and old_inv_id != invoice_id:
-            _sync_invoice_paid_from_entries(db, int(old_inv_id), allow_unmark=True)
-        if invoice_id is not None:
-            _sync_invoice_paid_from_entries(db, invoice_id, allow_unmark=True)
         return db.fetchone("SELECT * FROM ledger_entries WHERE id = ?", (entry_id,))
 
 
 def delete_ledger_entry(entry_id: int) -> bool:
     ensure_init()
     with get_conn() as db:
-        existing = db.fetchone("SELECT id, invoice_id FROM ledger_entries WHERE id = ?", (entry_id,))
-        if not existing:
-            return False
         cur = db.execute("DELETE FROM ledger_entries WHERE id = ?", (entry_id,))
-        if cur.rowcount > 0 and existing.get("invoice_id") is not None:
-            _sync_invoice_paid_from_entries(db, int(existing["invoice_id"]), allow_unmark=True)
         return cur.rowcount > 0
 
 
-def mark_customer_invoices_paid(username: str, year: str = "") -> int:
-    ensure_init()
-    uname = username.strip()
-    yr = year.strip()
-    with get_conn() as db:
-        if yr:
-            cur = db.execute(
-                "UPDATE invoices SET is_paid = 1 WHERE username = ? AND substr(month_key, 1, 4) = ? AND is_paid = 0",
-                (uname, yr),
-            )
-        else:
-            cur = db.execute(
-                "UPDATE invoices SET is_paid = 1 WHERE username = ? AND is_paid = 0",
-                (uname,),
-            )
-        return cur.rowcount
+def settle_party_balance(
+    party_id: int, year: str = "", payment_mode: str = "Cash", note: str = "Full settlement"
+) -> dict[str, Any] | None:
+    ledger = get_party_ledger(party_id, year=year)
+    if not ledger:
+        return None
+    due = float(ledger["summary"]["balance_due"] or 0.0)
+    if due <= 0.009:
+        return None
+    today = datetime.now(IST).strftime("%Y-%m-%d")
+    return create_ledger_entry(
+        party_id=party_id,
+        entry_date=today,
+        entry_type="payment",
+        amount=due,
+        payment_mode=payment_mode,
+        note=note,
+    )

@@ -1135,14 +1135,14 @@
       </div>
       <div class="analytics-grid">
         <div class="stat-card">
-          <div class="stat-label">👥 Customers</div>
+          <div class="stat-label">👥 Parties</div>
           <div class="stat-val" id="laCustomers">0</div>
           <div class="stat-sub" id="laDueCust">0 pending due</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">🧾 Ledger Billed</div>
+          <div class="stat-label">🧾 Total Due / Udhar</div>
           <div class="stat-val" id="laBilled">₹0</div>
-          <div class="stat-sub" id="laExtra">₹0 extra charges</div>
+          <div class="stat-sub" id="laExtra">0 settled parties</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">✅ Received</div>
@@ -1164,17 +1164,17 @@
       </div>
     </div>
 
-    <!-- TAB 3: Customer Ledger (CRUD / Paid / Unpaid / Part-Pay / Dues / WhatsApp Hisab) -->
+    <!-- TAB 3: Independent Business Ledger (Parties, CRUD, Due / Paid / Part-Pay / WA Hisab) -->
     <div id="ledgerTab" class="hidden">
       <div class="ledger-print-header">
-        <h2>SpotNet Services — Customer Ledger (<span id="ledgerPrintPeriod">All Time</span>)</h2>
+        <h2>SpotNet Business Ledger (<span id="ledgerPrintPeriod">All Time</span>)</h2>
         <div id="ledgerPrintMeta" style="font-size:9pt;color:#222;"></div>
       </div>
 
       <div class="ledger-filters ledger-no-print">
-        <input id="ledgerSearchInput" class="input" type="text" placeholder="Search customer, username, phone..." style="flex:1;min-width:170px;" />
+        <input id="ledgerSearchInput" class="input" type="text" placeholder="Search party name, phone, note..." style="flex:1;min-width:170px;" />
         <select id="ledgerStatusFilter" class="select">
-          <option value="all">All Accounts</option>
+          <option value="all">All Parties</option>
           <option value="due_all">Pending Due (All)</option>
           <option value="part_paid">Part Paid</option>
           <option value="due">Unpaid / Due</option>
@@ -1182,12 +1182,12 @@
           <option value="advance">Advance</option>
         </select>
         <select id="ledgerYearFilter" class="select">
-          <option value="">All Time</option>
-          <option value="2026" selected>2026</option>
+          <option value="" selected>All Time</option>
+          <option value="2026">2026</option>
           <option value="2025">2025</option>
         </select>
-        <button type="button" class="btn btn-primary btn-sm" onclick="openLedgerEntryModal('', 'payment')">➕ Entry / Part Pay</button>
-        <button type="button" class="btn btn-sm" onclick="printLedgerList()">🖨 PDF</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openPartyModal()">➕ Add Party</button>
+        <button type="button" class="btn btn-sm" onclick="openLedgerEntryModal(null, 'payment')">➕ Entry / Pay</button>
       </div>
 
       <div id="ledgerMiniBar" class="ledger-mini-bar ledger-no-print">
@@ -1200,9 +1200,9 @@
           <thead>
             <tr>
               <th class="ledger-col-sr">Sr.</th>
-              <th>Customer</th>
-              <th class="ledger-col-bills" style="text-align:center;">Bills</th>
-              <th style="text-align:right;">Billed</th>
+              <th>Party</th>
+              <th class="ledger-col-bills" style="text-align:center;">Txns</th>
+              <th style="text-align:right;">Total Due</th>
               <th style="text-align:right;">Paid</th>
               <th style="text-align:center;"><span class="th-full">Balance / Status</span><span class="th-short">Due</span></th>
               <th class="ledger-col-act" style="text-align:center;"><span class="th-full">Actions</span><span class="th-short">Action</span></th>
@@ -1369,7 +1369,7 @@
     </div>
   </div>
 
-  <!-- Ledger Customer Passbook Statement Modal -->
+  <!-- Ledger Party Passbook Statement Modal -->
   <div id="ledgerStmtModal" class="modal-backdrop hidden" style="overflow-y:auto;align-items:flex-start;padding:12px;">
     <div class="modal stmt-modal" style="margin:auto;">
       <button class="modal-close stmt-controls" title="Close" onclick="closeLedgerStmt()">✕</button>
@@ -1377,16 +1377,18 @@
       <div class="stmt-head-grid" id="stmtKpiGrid"></div>
       <div class="stmt-sub-bar stmt-controls">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="openLedgerEntryFromStmt('payment')">➕ Part Pay / Payment</button>
-          <button type="button" class="btn btn-sm" onclick="openLedgerEntryFromStmt('charge')">➕ Extra Due / Charge</button>
-          <button id="stmtMarkAllBtn" type="button" class="btn btn-green btn-sm hidden" onclick="markLedgerAllPaid()">✓ Mark All Paid</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openLedgerEntryFromStmt('payment')">➕ Payment / Part Pay</button>
+          <button type="button" class="btn btn-sm" onclick="openLedgerEntryFromStmt('due')">➕ Add Due / Udhar</button>
+          <button id="stmtMarkAllBtn" type="button" class="btn btn-green btn-sm hidden" onclick="settleCurrentParty()">✓ Mark Full Paid</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-wa btn-sm" onclick="shareCustomerLedgerWA()">
+          <button type="button" class="btn btn-sm" onclick="editCurrentParty()">✏️ Edit Party</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteParty()">🗑 Delete Party</button>
+          <button type="button" class="btn btn-wa btn-sm" onclick="sharePartyLedgerWA()">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.52 14.95L2 22l5.2-1.36A9.9 9.9 0 1 0 12.04 2Zm5.78 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.14-.96-.32-1.66-.62-2.92-1.26-4.82-4.2-4.96-4.4-.15-.19-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.27-.29.58-.36.77-.36h.56c.18 0 .42-.07.66.5.24.58.83 2.02.9 2.17.07.14.12.31.02.5-.1.19-.15.31-.29.48-.15.17-.3.38-.44.51-.14.14-.3.3-.13.59.17.29.76 1.25 1.63 2.02 1.12 1 2.07 1.31 2.36 1.46.29.14.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.14.48.22.55.34.07.12.07.69-.17 1.37Z"/></svg>
             <span>Send Hisab (WA)</span>
           </button>
-          <button type="button" class="btn btn-sm" onclick="printCustomerStmt()">🖨 PDF</button>
+          <button type="button" class="btn btn-sm" onclick="printPartyStmt()">🖨 PDF</button>
         </div>
       </div>
       <div class="stmt-table-wrap">
@@ -1394,9 +1396,9 @@
           <thead>
             <tr>
               <th>Date</th>
-              <th>Particulars / Ref</th>
-              <th style="text-align:right;">Debit (+)</th>
-              <th style="text-align:right;">Credit (-)</th>
+              <th>Details / Mode / Note</th>
+              <th style="text-align:right;">Due (+)</th>
+              <th style="text-align:right;">Paid (-)</th>
               <th style="text-align:right;">Balance</th>
               <th class="stmt-col-act" style="text-align:center;">Action</th>
             </tr>
@@ -1407,26 +1409,56 @@
     </div>
   </div>
 
+  <!-- Ledger Party Add / Edit Modal -->
+  <div id="ledgerPartyModal" class="modal-backdrop hidden no-print" style="z-index:62;">
+    <div class="modal">
+      <button class="modal-close" title="Close" onclick="closeModal('ledgerPartyModal')">✕</button>
+      <h2 id="lpModalTitle">➕ Add Party</h2>
+      <div class="field">
+        <label>Party / Person / Business Name</label>
+        <input id="lpName" class="input" type="text" placeholder="e.g. Ramesh Hardware, Fiber Vendor..." />
+      </div>
+      <div class="field">
+        <label>Mobile Number (optional — for direct WhatsApp)</label>
+        <input id="lpPhone" class="input" type="text" placeholder="e.g. 9876543210" />
+      </div>
+      <div class="field">
+        <label>Business / Remark Note (optional)</label>
+        <input id="lpNote" class="input" type="text" placeholder="e.g. Cable stock, Shop rent, Personal..." />
+      </div>
+      <div id="lpOpeningWrap" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="field">
+          <label>Opening Due (₹) — optional</label>
+          <input id="lpOpeningDue" class="input" type="number" step="0.01" min="0" placeholder="0" />
+        </div>
+        <div class="field">
+          <label>Date</label>
+          <input id="lpOpeningDate" class="input" type="date" />
+        </div>
+      </div>
+      <div id="lpErr" style="font-size:12px;color:var(--red);min-height:18px;"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" onclick="saveLedgerParty()">Save Party</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Ledger Entry Add / Edit CRUD Modal -->
   <div id="ledgerEntryModal" class="modal-backdrop hidden no-print" style="z-index:60;">
     <div class="modal">
       <button class="modal-close" title="Close" onclick="closeModal('ledgerEntryModal')">✕</button>
       <h2 id="leModalTitle">➕ Add Ledger Entry</h2>
       <div class="field">
-        <label>Customer</label>
-        <select id="leUser" class="select" style="width:100%;" onchange="onLedgerEntryUserChange()"></select>
+        <label>Party</label>
+        <select id="lePartyId" class="select" style="width:100%;" onchange="onLedgerEntryPartyChange()"></select>
       </div>
       <div class="field">
         <label>Entry Type</label>
-        <select id="leType" class="select" style="width:100%;" onchange="toggleLedgerLinkField()">
-          <option value="payment">💰 Payment / Part-Pay Received (Credit)</option>
-          <option value="charge">➕ Extra Charge / Old Due (Debit)</option>
+        <select id="leType" class="select" style="width:100%;">
+          <option value="payment">💰 Payment / Part-Pay Received (Paid)</option>
+          <option value="due">➕ Due / Udhar / Bill Given (Debit)</option>
           <option value="discount">🏷️ Discount / Adjustment (Credit)</option>
         </select>
-      </div>
-      <div id="leInvoiceWrap" class="field">
-        <label>Against Bill (optional — auto-marks bill Paid when settled)</label>
-        <select id="leInvoiceId" class="select" style="width:100%;" onchange="onLedgerBillPick()"></select>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <div class="field">
@@ -1448,8 +1480,8 @@
         <input id="leDate" class="input" type="date" />
       </div>
       <div class="field">
-        <label>Note / Remark</label>
-        <input id="leNote" class="input" type="text" placeholder="e.g. Part payment, Router charge, Rebate..." />
+        <label>Note / Item Details</label>
+        <input id="leNote" class="input" type="text" placeholder="e.g. Part payment, Material, Rent..." />
       </div>
       <div id="leErr" style="font-size:12px;color:var(--red);min-height:18px;"></div>
       <div class="modal-actions">
@@ -1458,14 +1490,14 @@
     </div>
   </div>
 
-  <!-- Ledger Entry Delete Square Modal -->
+  <!-- Ledger Delete Square Confirmation Modal (Entry or Party) -->
   <div id="ledgerDelModal" class="modal-backdrop hidden no-print" style="z-index:65;">
     <div class="modal modal-square">
       <button class="modal-close" title="Close" onclick="closeModal('ledgerDelModal')">✕</button>
-      <div style="font-size:16px;font-weight:700;color:var(--red);margin-bottom:6px;">Delete Entry?</div>
+      <div id="ldTitle" style="font-size:16px;font-weight:700;color:var(--red);margin-bottom:6px;">Delete Entry?</div>
       <div id="ldSub" style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:16px;"></div>
       <div style="display:flex;gap:10px;justify-content:center;">
-        <button type="button" class="btn btn-danger" style="min-width:84px;padding:8px 14px;" onclick="executeDeleteLedgerEntry()">Delete</button>
+        <button type="button" class="btn btn-danger" style="min-width:84px;padding:8px 14px;" onclick="executeLedgerDelete()">Delete</button>
         <button type="button" class="btn" style="min-width:84px;padding:8px 14px;" onclick="closeModal('ledgerDelModal')">Cancel</button>
       </div>
     </div>
@@ -2382,6 +2414,13 @@
     return String(inv.username || "Customer").trim();
   }
 
+  function _fmtMonthShort(ym) {
+    const [y, m] = String(ym || "").split("-");
+    const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const idx = parseInt(m, 10) - 1;
+    return idx >= 0 && idx < 12 ? `${names[idx]} ${y}` : ym;
+  }
+
   function buildWhatsAppMessage(inv) {
     const bp = billProfile || {};
     const baseAmt = Number(inv.custom_rate || 0);
@@ -2391,8 +2430,11 @@
     const custName = getCustomerDisplayName(inv);
     const billNo = inv.bill_no || "-";
     const coName = (bp.company || "SpotNet Services").trim();
+    const prevUnpaid = Array.isArray(inv.prev_unpaid) ? inv.prev_unpaid : [];
+    const prevDueTotal = prevUnpaid.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const totalPayable = (inv.is_paid ? 0 : baseAmt) + prevDueTotal;
 
-    if (inv.is_paid) {
+    if (inv.is_paid && prevDueTotal <= 0) {
       return [
         `Dear ${custName},`,
         "",
@@ -2417,8 +2459,22 @@
       `\uD83E\uDDFE Bill No: ${billNo}`,
       `\uD83D\uDCC5 RC Date: ${billDateFmt}`,
       `\u23F3 Validity: ${billDateFmt} to ${endDateFmt}`,
-      `\uD83D\uDCB0 Amount Due: ${amtStr} \u23F3`,
+      inv.is_paid
+        ? `\uD83D\uDCB0 Current Bill Amount: ${amtStr} (Paid \u2705)`
+        : `\uD83D\uDCB0 Current Month Due: ${amtStr} \u23F3`,
     ];
+
+    if (prevUnpaid.length) {
+      lines.push("", "\u26A0\uFE0F Previous Unpaid Month(s):");
+      prevUnpaid.forEach((p) => {
+        const pAmtStr = "\u20B9" + Number(p.amount || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+        const refTxt = p.bill_no ? ` (${p.bill_no})` : "";
+        lines.push(`• ${_fmtMonthShort(p.month_key)}${refTxt}: ${pAmtStr}`);
+      });
+      const grandStr = "\u20B9" + totalPayable.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+      lines.push("", `\uD83D\uDCB5 Total Due Amount: ${grandStr} \u23F3`);
+    }
+
     if (bp.upi || bp.bank_ac) {
       lines.push("");
       if (bp.upi) lines.push(`\uD83D\uDCB3 UPI Payment: ${bp.upi}`);
@@ -2837,13 +2893,13 @@
   document.getElementById("statusFilter").addEventListener("change", () => { currentPage = 1; loadData(false); });
   document.getElementById("dateRangeFilter").addEventListener("change", () => { currentPage = 1; loadData(false); });
 
-  // --- Full Customer Ledger (CRUD, Paid/Unpaid/Part-Pay/Dues, Analytics & WA Hisab) ---
+  // --- Independent Business Ledger (Parties, Transactions CRUD, Part-Pay, Dues & WA Hisab) ---
   let ledgerRows = [];
   let ledgerSummary = null;
-  let ledgerUsernames = [];
   let currentStmtData = null;
+  let editingPartyId = null;
   let editingLedgerEntryId = null;
-  let pendingDeleteEntryId = null;
+  let pendingDeleteTarget = null;
   let ledgerSearchTimer = null;
 
   const WA_SVG_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.52 14.95L2 22l5.2-1.36A9.9 9.9 0 1 0 12.04 2Zm5.78 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.14-.96-.32-1.66-.62-2.92-1.26-4.82-4.2-4.96-4.4-.15-.19-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.27-.29.58-.36.77-.36h.56c.18 0 .42-.07.66.5.24.58.83 2.02.9 2.17.07.14.12.31.02.5-.1.19-.15.31-.29.48-.15.17-.3.38-.44.51-.14.14-.3.3-.13.59.17.29.76 1.25 1.63 2.02 1.12 1 2.07 1.31 2.36 1.46.29.14.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.14.48.22.55.34.07.12.07.69-.17 1.37Z"/></svg>';
@@ -2853,23 +2909,23 @@
     const s = data.summary;
     const lbl = data.year === "all" ? "All Time" : data.year;
     document.getElementById("laPeriodLbl").textContent = lbl;
-    document.getElementById("laCustomers").textContent = s.customers_count;
-    document.getElementById("laDueCust").textContent = `${s.due_customers} pending due`;
-    document.getElementById("laBilled").textContent = fmtINR(s.total_billed);
-    document.getElementById("laExtra").textContent = `${s.settled_customers} settled accounts`;
-    document.getElementById("laPaid").textContent = fmtINR(s.total_paid);
-    document.getElementById("laPartPaid").textContent = `${s.part_paid_customers} part-paid`;
-    document.getElementById("laDue").textContent = fmtINR(s.total_due);
-    document.getElementById("laAdvance").textContent = `${fmtINR(s.total_advance)} advance`;
+    document.getElementById("laCustomers").textContent = s.parties_count || 0;
+    document.getElementById("laDueCust").textContent = `${s.due_parties || 0} pending due`;
+    document.getElementById("laBilled").textContent = fmtINR(s.total_billed || 0);
+    document.getElementById("laExtra").textContent = `${s.settled_parties || 0} settled parties`;
+    document.getElementById("laPaid").textContent = fmtINR(s.total_paid || 0);
+    document.getElementById("laPartPaid").textContent = `${s.part_paid_parties || 0} part-paid`;
+    document.getElementById("laDue").textContent = fmtINR(s.total_due || 0);
+    document.getElementById("laAdvance").textContent = `${fmtINR(s.total_advance || 0)} advance`;
     const pct = s.total_billed > 0 ? Math.min(100, Math.round((s.total_paid / s.total_billed) * 1000) / 10) : 0;
-    document.getElementById("laProgressLabel").textContent = `${fmtINR(s.total_paid)} / ${fmtINR(s.total_billed)} (${pct}%)`;
+    document.getElementById("laProgressLabel").textContent = `${fmtINR(s.total_paid || 0)} / ${fmtINR(s.total_billed || 0)} (${pct}%)`;
     document.getElementById("laProgressFill").style.width = `${pct}%`;
   }
 
   async function loadLedgerAnalytics() {
     try {
       const yrEl = document.getElementById("ledgerYearFilter");
-      const year = yrEl ? yrEl.value : currentMonth.slice(0, 4);
+      const year = yrEl ? yrEl.value : "";
       const res = await api(`/api/ledger?year=${encodeURIComponent(year)}`);
       const data = await res.json();
       renderLedgerAnalyticsPanel(data);
@@ -2886,7 +2942,6 @@
       const data = await res.json();
       ledgerRows = data.rows || [];
       ledgerSummary = data.summary || {};
-      ledgerUsernames = data.all_usernames || [];
       renderLedgerAnalyticsPanel(data);
       renderLedgerTable(data.year);
     } catch (_) {}
@@ -2909,39 +2964,37 @@
     const s = ledgerSummary || {};
     const yrTxt = yearLabel === "all" ? "All Time" : yearLabel;
     document.getElementById("ledgerPrintPeriod").textContent = yrTxt;
-    document.getElementById("ledgerMiniLeft").textContent = `${ledgerRows.length} accounts (${yrTxt}) • Billed: ${fmtINR(s.total_billed || 0)} | Paid: ${fmtINR(s.total_paid || 0)}`;
-    document.getElementById("ledgerMiniRight").textContent = `Total Due: ${fmtINR(s.total_due || 0)}`;
-    document.getElementById("ledgerPrintMeta").textContent = `Billed: ${fmtINR(s.total_billed || 0)} | Paid: ${fmtINR(s.total_paid || 0)} | Pending Due: ${fmtINR(s.total_due || 0)}`;
+    document.getElementById("ledgerMiniLeft").textContent = `${ledgerRows.length} parties (${yrTxt}) • Total Due: ${fmtINR(s.total_billed || 0)} | Paid: ${fmtINR(s.total_paid || 0)}`;
+    document.getElementById("ledgerMiniRight").textContent = `Pending Due: ${fmtINR(s.total_due || 0)}`;
+    document.getElementById("ledgerPrintMeta").textContent = `Total Due: ${fmtINR(s.total_billed || 0)} | Paid: ${fmtINR(s.total_paid || 0)} | Pending Due: ${fmtINR(s.total_due || 0)}`;
 
     const tbody = document.getElementById("ledgerBody");
     if (!ledgerRows.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px 12px;font-weight:600;">No matching customer ledger records found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px 12px;font-weight:600;">No ledger parties yet. Tap <strong>➕ Add Party</strong> to start tracking your business hisab.</td></tr>';
       return;
     }
 
     tbody.innerHTML = ledgerRows.map((r, idx) => {
-      const custTitle = r.bill_name || r.username;
       const subParts = [];
-      if (r.bill_name) subParts.push(r.username);
-      if (r.bill_phone) subParts.push(r.bill_phone);
-      subParts.push(`${r.paid_bills}/${r.total_bills} paid`);
-      const uEsc = escapeHtml(r.username);
+      if (r.phone) subParts.push(r.phone);
+      if (r.note) subParts.push(r.note);
+      subParts.push(`${r.entries_count || 0} txns`);
       return `
         <tr>
           <td class="ledger-col-sr">${idx + 1}</td>
           <td>
-            <span class="ledger-cust-name" title="${escapeHtml(custTitle)}">${escapeHtml(custTitle)}</span>
+            <span class="ledger-cust-name" title="${escapeHtml(r.party_name)}">${escapeHtml(r.party_name)}</span>
             <span class="ledger-cust-sub" title="${escapeHtml(subParts.join(' • '))}">${escapeHtml(subParts.join(" • "))}</span>
           </td>
-          <td class="ledger-col-bills" style="text-align:center;">${r.paid_bills}/${r.total_bills}</td>
+          <td class="ledger-col-bills" style="text-align:center;">${r.entries_count || 0}</td>
           <td style="text-align:right;"><span class="ledger-amt">${fmtINR(r.total_billed)}</span></td>
           <td style="text-align:right;"><span class="ledger-amt text-green">${fmtINR(r.total_paid)}</span></td>
           <td style="text-align:center;">${_ledgerBadgeHtml(r)}</td>
           <td class="ledger-col-act" style="text-align:center;">
             <span class="ledger-act-btns">
-              <button type="button" class="btn btn-sm" title="Receive Payment / Part-Pay" onclick="openLedgerEntryModal('${uEsc}', 'payment')">₹<span class="ledger-pay-lbl"> Pay</span></button>
-              <button type="button" class="btn btn-sm btn-wa" title="Send Due Reminder / Hisab on WhatsApp" onclick="shareQuickLedgerReminderWA('${uEsc}')">${WA_SVG_ICON}</button>
-              <button type="button" class="btn btn-sm btn-primary" title="Open Customer Passbook & CRUD" onclick="openCustomerLedger('${uEsc}')">📒</button>
+              <button type="button" class="btn btn-sm" title="Receive Payment / Part-Pay" onclick="openLedgerEntryModal(${r.id}, 'payment', ${r.balance_due})">₹<span class="ledger-pay-lbl"> Pay</span></button>
+              <button type="button" class="btn btn-sm btn-wa" title="Send Due Reminder / Hisab on WhatsApp" onclick="shareQuickPartyReminderWA(${r.id})">${WA_SVG_ICON}</button>
+              <button type="button" class="btn btn-sm btn-primary" title="Open Party Passbook & CRUD" onclick="openPartyLedger(${r.id})">📒</button>
             </span>
           </td>
         </tr>
@@ -2949,16 +3002,73 @@
     }).join("");
   }
 
-  async function openCustomerLedger(username) {
+  function openPartyModal(party = null) {
+    editingPartyId = party ? party.id : null;
+    document.getElementById("lpModalTitle").textContent = party ? "✏️ Edit Party" : "➕ Add Party";
+    document.getElementById("lpName").value = party ? (party.party_name || "") : "";
+    document.getElementById("lpPhone").value = party ? (party.phone || "") : "";
+    document.getElementById("lpNote").value = party ? (party.note || "") : "";
+    document.getElementById("lpOpeningDue").value = "";
+    document.getElementById("lpOpeningDate").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("lpOpeningWrap").classList.toggle("hidden", !!party);
+    document.getElementById("lpErr").textContent = "";
+    document.getElementById("ledgerPartyModal").classList.remove("hidden");
+  }
+
+  function editCurrentParty() {
+    if (!currentStmtData) return;
+    openPartyModal(currentStmtData);
+  }
+
+  async function saveLedgerParty() {
+    const party_name = document.getElementById("lpName").value.trim();
+    const phone = document.getElementById("lpPhone").value.trim();
+    const note = document.getElementById("lpNote").value.trim();
+    const opening_due = parseFloat(document.getElementById("lpOpeningDue").value) || 0;
+    const opening_date = document.getElementById("lpOpeningDate").value;
+
+    if (!party_name) {
+      document.getElementById("lpErr").textContent = "Please enter party name.";
+      return;
+    }
+
+    let res;
+    if (editingPartyId) {
+      res = await api(`/api/ledger/parties/${editingPartyId}`, {
+        method: "PUT",
+        body: JSON.stringify({ party_name, phone, note }),
+      });
+    } else {
+      res = await api("/api/ledger/parties", {
+        method: "POST",
+        body: JSON.stringify({ party_name, phone, note, opening_due, opening_date }),
+      });
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      document.getElementById("lpErr").textContent = err.detail || "Could not save party.";
+      return;
+    }
+
+    closeModal("ledgerPartyModal");
+    showToast(editingPartyId ? "Party updated" : "Party added");
+    if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
+      await openPartyLedger(currentStmtData.id);
+    }
+    loadLedger();
+  }
+
+  async function openPartyLedger(partyId) {
     const year = document.getElementById("ledgerYearFilter").value;
     try {
-      const res = await api(`/api/ledger/${encodeURIComponent(username)}?year=${encodeURIComponent(year)}`);
+      const res = await api(`/api/ledger/parties/${partyId}?year=${encodeURIComponent(year)}`);
+      if (!res.ok) throw new Error("Not found");
       const data = await res.json();
       currentStmtData = data;
-      renderCustomerStatementModal(data);
+      renderPartyStatementModal(data);
       document.getElementById("ledgerStmtModal").classList.remove("hidden");
     } catch (_) {
-      showToast("Failed to load customer ledger");
+      showToast("Failed to load party ledger");
     }
   }
 
@@ -2967,27 +3077,26 @@
     closeModal("ledgerStmtModal");
   }
 
-  function renderCustomerStatementModal(data) {
-    const displayName = getCustomerDisplayName(data);
+  function renderPartyStatementModal(data) {
     const s = data.summary || {};
-    const phoneTxt = data.bill_phone ? ` • 📞 ${escapeHtml(data.bill_phone)}` : "";
-    const rateTxt = data.default_rate !== null && data.default_rate !== undefined ? ` • Plan: ${fmtINR(data.default_rate)}/mo` : "";
+    const phoneTxt = data.phone ? ` • 📞 ${escapeHtml(data.phone)}` : "";
+    const noteTxt = data.note ? ` • ${escapeHtml(data.note)}` : "";
     document.getElementById("stmtHeaderInfo").innerHTML = `
-      <h2 style="margin:0 32px 2px 0;">📒 ${escapeHtml(displayName)} — Ledger Passbook</h2>
+      <h2 style="margin:0 32px 2px 0;">📒 ${escapeHtml(data.party_name)} — Ledger Passbook</h2>
       <div style="font-size:12px;color:var(--muted);font-weight:600;">
-        User: ${escapeHtml(data.username)}${phoneTxt}${rateTxt} (${data.year === "all" ? "All Time" : escapeHtml(data.year)})
+        ${data.year === "all" ? "All Time" : escapeHtml(data.year)}${phoneTxt}${noteTxt}
       </div>
     `;
 
     const netBalVal = s.advance > 0 ? `+${fmtINR(s.advance)} Adv` : fmtINR(s.balance_due || 0);
     const netClass = s.advance > 0 ? "" : (s.balance_due > 0 ? "text-red" : "text-green");
     document.getElementById("stmtKpiGrid").innerHTML = `
-      <div class="stmt-kpi"><div class="stmt-kpi-lbl">Total Billed</div><div class="stmt-kpi-val">${fmtINR(s.total_billed || 0)}</div></div>
+      <div class="stmt-kpi"><div class="stmt-kpi-lbl">Total Due / Billed</div><div class="stmt-kpi-val">${fmtINR(s.total_billed || 0)}</div></div>
       <div class="stmt-kpi"><div class="stmt-kpi-lbl">Total Paid</div><div class="stmt-kpi-val text-green">${fmtINR(s.total_paid || 0)}</div></div>
       <div class="stmt-kpi"><div class="stmt-kpi-lbl">${s.advance > 0 ? "Advance" : "Balance Due"}</div><div class="stmt-kpi-val ${netClass}">${netBalVal}</div></div>
     `;
 
-    document.getElementById("stmtMarkAllBtn").classList.toggle("hidden", !(s.unpaid_bills > 0));
+    document.getElementById("stmtMarkAllBtn").classList.toggle("hidden", !(s.balance_due > 0.009));
 
     const tbody = document.getElementById("stmtBody");
     const items = data.items || [];
@@ -3000,30 +3109,9 @@
       const dr = it.debit > 0 ? fmtINR(it.debit) : "-";
       const cr = it.credit > 0 ? fmtINR(it.credit) : "-";
       const bal = it.running_balance < 0 ? `${fmtINR(-it.running_balance)} Adv` : fmtINR(it.running_balance);
-      let desc = `<strong>${escapeHtml(it.title)}</strong> <span style="color:var(--muted);">(${escapeHtml(it.ref)})</span>`;
-      if (it.mode) desc += `<br><span style="font-size:10.5px;color:var(--muted);">Mode: ${escapeHtml(it.mode)}${it.note ? ` • ${escapeHtml(it.note)}` : ""}</span>`;
-      else if (it.note) desc += `<br><span style="font-size:10.5px;color:var(--muted);">${escapeHtml(it.note)}</span>`;
-
-      let actHtml = "";
-      if (it.kind === "invoice") {
-        if (it.is_paid) {
-          actHtml = `<button type="button" class="btn btn-sm" onclick="toggleLedgerInvPaid(${it.id}, false)">↩ Unpaid</button>`;
-        } else {
-          actHtml = `
-            <span class="ledger-act-btns">
-              <button type="button" class="btn btn-green btn-sm" onclick="toggleLedgerInvPaid(${it.id}, true)">✓ Paid</button>
-              <button type="button" class="btn btn-sm" onclick="openLedgerEntryFromStmt('payment', ${it.id}, ${it.due_left})">Part Pay</button>
-            </span>`;
-        }
-      } else {
-        actHtml = `
-          <span class="ledger-act-btns">
-            <button type="button" class="btn btn-sm" title="Edit Entry" onclick="openEditLedgerEntry(${it.id})">✏️</button>
-            <button type="button" class="btn btn-danger btn-sm" title="Delete Entry" onclick="confirmDeleteLedgerEntry(${it.id}, '${escapeHtml(it.title)} — ${fmtINR(it.amount)}')">🗑</button>
-          </span>`;
-      }
-
-      const rowBg = it.kind === "entry" && it.entry_type !== "charge" ? "background:#f0fdf4;" : (it.kind === "invoice" && !it.is_paid ? "background:#fef2f2;" : "");
+      let desc = `<strong>${escapeHtml(it.title)}</strong>`;
+      desc += `<br><span style="font-size:10.5px;color:var(--muted);">Mode: ${escapeHtml(it.mode || "Cash")}${it.note ? ` • ${escapeHtml(it.note)}` : ""}</span>`;
+      const rowBg = it.entry_type === "due" ? "background:#fef2f2;" : "background:#f0fdf4;";
       return `
         <tr style="${rowBg}">
           <td style="white-space:nowrap;">${escapeHtml(it.date)}</td>
@@ -3031,153 +3119,115 @@
           <td style="text-align:right;white-space:nowrap;">${dr}</td>
           <td style="text-align:right;white-space:nowrap;color:#15803d;font-weight:600;">${cr}</td>
           <td style="text-align:right;white-space:nowrap;font-weight:700;">${bal}</td>
-          <td class="stmt-col-act" style="text-align:center;">${actHtml}</td>
+          <td class="stmt-col-act" style="text-align:center;">
+            <span class="ledger-act-btns">
+              <button type="button" class="btn btn-sm" title="Edit Entry" onclick="openEditLedgerEntry(${it.id})">✏️</button>
+              <button type="button" class="btn btn-danger btn-sm" title="Delete Entry" onclick="confirmDeleteLedgerEntry(${it.id}, '${escapeHtml(it.title)} — ${fmtINR(it.amount)}')">🗑</button>
+            </span>
+          </td>
         </tr>
       `;
     }).join("");
   }
 
-  async function toggleLedgerInvPaid(invoiceId, isPaid) {
-    await api(`/api/invoices/${invoiceId}/paid`, {
-      method: "PATCH",
-      body: JSON.stringify({ is_paid: isPaid }),
-    });
-    showToast(isPaid ? "Invoice marked Paid" : "Invoice marked Unpaid");
-    if (currentStmtData) await openCustomerLedger(currentStmtData.username);
-    loadLedger();
-    if (!document.getElementById("invoicesTab").classList.contains("hidden") || activeTab === "ledger") {
-      loadData(true);
-    }
-  }
-
-  async function markLedgerAllPaid() {
+  async function settleCurrentParty() {
     if (!currentStmtData) return;
     const year = document.getElementById("ledgerYearFilter").value;
-    const res = await api(`/api/ledger/${encodeURIComponent(currentStmtData.username)}/mark-all-paid?year=${encodeURIComponent(year)}`, {
+    const res = await api(`/api/ledger/parties/${currentStmtData.id}/settle?year=${encodeURIComponent(year)}`, {
       method: "POST",
     });
     const d = await res.json();
-    showToast(`${d.updated || 0} unpaid bill(s) marked Paid`);
-    await openCustomerLedger(currentStmtData.username);
-    loadLedger();
-    loadData(true);
-  }
-
-  async function _populateLedgerBillOptions(username, preselectInvoiceId = null) {
-    const sel = document.getElementById("leInvoiceId");
-    sel.innerHTML = '<option value="">General / On-Account (All Dues)</option>';
-    if (!username) return;
-    try {
-      const year = document.getElementById("ledgerYearFilter").value;
-      const res = await api(`/api/ledger/${encodeURIComponent(username)}?year=${encodeURIComponent(year)}`);
-      const data = await res.json();
-      const unpaid = data.unpaid_invoices || [];
-      unpaid.forEach((u) => {
-        const opt = document.createElement("option");
-        opt.value = String(u.id);
-        opt.dataset.due = String(u.due_left);
-        opt.textContent = `${u.bill_no || u.month_key} (${u.invoice_date}) — Due ₹${u.due_left}`;
-        sel.appendChild(opt);
-      });
-      if (preselectInvoiceId) {
-        sel.value = String(preselectInvoiceId);
-      }
-      if (!editingLedgerEntryId && document.getElementById("leType").value === "payment") {
-        const amtInput = document.getElementById("leAmount");
-        if (!amtInput.value && data.summary && data.summary.balance_due > 0) {
-          amtInput.value = String(data.summary.balance_due);
-        }
-      }
-    } catch (_) {}
-  }
-
-  function toggleLedgerLinkField() {
-    const etype = document.getElementById("leType").value;
-    document.getElementById("leInvoiceWrap").classList.toggle("hidden", etype === "charge");
-  }
-
-  function onLedgerBillPick() {
-    const sel = document.getElementById("leInvoiceId");
-    const opt = sel.options[sel.selectedIndex];
-    if (opt && opt.dataset && opt.dataset.due) {
-      document.getElementById("leAmount").value = opt.dataset.due;
+    if (d.settled) {
+      showToast("Full balance settled (Marked Paid)");
+      await openPartyLedger(currentStmtData.id);
+      loadLedger();
     }
   }
 
-  async function onLedgerEntryUserChange() {
-    const u = document.getElementById("leUser").value;
-    if (!editingLedgerEntryId) document.getElementById("leAmount").value = "";
-    await _populateLedgerBillOptions(u);
+  function onLedgerEntryPartyChange() {
+    if (editingLedgerEntryId) return;
+    const pid = parseInt(document.getElementById("lePartyId").value, 10);
+    const r = ledgerRows.find((x) => x.id === pid);
+    if (r && document.getElementById("leType").value === "payment" && r.balance_due > 0) {
+      document.getElementById("leAmount").value = String(r.balance_due);
+    }
   }
 
-  async function openLedgerEntryModal(username = "", entryType = "payment", preselectInvoiceId = null, prefillAmount = null) {
+  function openLedgerEntryModal(partyId = null, entryType = "payment", prefillAmount = null) {
+    if (!ledgerRows.length && !partyId) {
+      showToast("Please add a Party first");
+      openPartyModal();
+      return;
+    }
     editingLedgerEntryId = null;
     document.getElementById("leModalTitle").textContent = "➕ Add Ledger Entry";
     document.getElementById("leErr").textContent = "";
 
-    const userSel = document.getElementById("leUser");
-    userSel.innerHTML = "";
-    const names = ledgerUsernames.length ? ledgerUsernames : pageRows.map((r) => r.username);
-    const uniqueNames = Array.from(new Set([...(username ? [username] : []), ...names])).sort((a, b) => a.localeCompare(b));
-    uniqueNames.forEach((u) => {
+    const sel = document.getElementById("lePartyId");
+    sel.innerHTML = "";
+    const list = ledgerRows.slice().sort((a, b) => a.party_name.localeCompare(b.party_name));
+    if (partyId && !list.some((p) => p.id === partyId) && currentStmtData) {
+      list.unshift(currentStmtData);
+    }
+    list.forEach((p) => {
       const o = document.createElement("option");
-      o.value = u;
-      o.textContent = u;
-      userSel.appendChild(o);
+      o.value = String(p.id);
+      o.textContent = p.party_name + (p.balance_due > 0 ? ` (Due ₹${p.balance_due})` : "");
+      sel.appendChild(o);
     });
-    if (username) userSel.value = username;
-    userSel.disabled = false;
+    if (partyId) sel.value = String(partyId);
+    sel.disabled = false;
 
     document.getElementById("leType").value = entryType || "payment";
     document.getElementById("leMode").value = "UPI";
     document.getElementById("leDate").value = new Date().toISOString().slice(0, 10);
     document.getElementById("leNote").value = "";
-    document.getElementById("leAmount").value = prefillAmount !== null && prefillAmount !== undefined ? String(prefillAmount) : "";
-    toggleLedgerLinkField();
+    if (prefillAmount !== null && prefillAmount !== undefined && Number(prefillAmount) > 0) {
+      document.getElementById("leAmount").value = String(prefillAmount);
+    } else {
+      document.getElementById("leAmount").value = "";
+      onLedgerEntryPartyChange();
+    }
     document.getElementById("ledgerEntryModal").classList.remove("hidden");
-    await _populateLedgerBillOptions(userSel.value, preselectInvoiceId);
   }
 
-  function openLedgerEntryFromStmt(entryType, invoiceId = null, dueLeft = null) {
+  function openLedgerEntryFromStmt(entryType) {
     if (!currentStmtData) return;
-    openLedgerEntryModal(currentStmtData.username, entryType, invoiceId, dueLeft);
+    const due = entryType === "payment" ? (currentStmtData.summary?.balance_due || null) : null;
+    openLedgerEntryModal(currentStmtData.id, entryType, due);
   }
 
-  async function openEditLedgerEntry(entryId) {
+  function openEditLedgerEntry(entryId) {
     if (!currentStmtData) return;
-    const item = (currentStmtData.items || []).find((i) => i.kind === "entry" && i.id === entryId);
+    const item = (currentStmtData.items || []).find((i) => i.id === entryId);
     if (!item) return;
 
     editingLedgerEntryId = entryId;
     document.getElementById("leModalTitle").textContent = "✏️ Edit Ledger Entry";
     document.getElementById("leErr").textContent = "";
 
-    const userSel = document.getElementById("leUser");
-    userSel.innerHTML = `<option value="${escapeHtml(currentStmtData.username)}">${escapeHtml(currentStmtData.username)}</option>`;
-    userSel.disabled = true;
+    const sel = document.getElementById("lePartyId");
+    sel.innerHTML = `<option value="${currentStmtData.id}">${escapeHtml(currentStmtData.party_name)}</option>`;
+    sel.disabled = true;
 
     document.getElementById("leType").value = item.entry_type;
     document.getElementById("leAmount").value = String(item.amount);
     document.getElementById("leMode").value = item.mode || "UPI";
     document.getElementById("leDate").value = item.date;
     document.getElementById("leNote").value = item.note || "";
-    toggleLedgerLinkField();
-    await _populateLedgerBillOptions(currentStmtData.username, item.invoice_id);
     document.getElementById("ledgerEntryModal").classList.remove("hidden");
   }
 
   async function saveLedgerEntry() {
-    const username = document.getElementById("leUser").value;
+    const party_id = parseInt(document.getElementById("lePartyId").value, 10);
     const entry_type = document.getElementById("leType").value;
     const amount = parseFloat(document.getElementById("leAmount").value);
     const payment_mode = document.getElementById("leMode").value;
     const entry_date = document.getElementById("leDate").value;
     const note = document.getElementById("leNote").value.trim();
-    const invVal = document.getElementById("leInvoiceId").value;
-    const invoice_id = entry_type !== "charge" && invVal ? parseInt(invVal, 10) : null;
 
-    if (!username || !entry_date || isNaN(amount) || amount <= 0) {
-      document.getElementById("leErr").textContent = "Please enter customer, valid date, and amount > 0.";
+    if (!party_id || !entry_date || isNaN(amount) || amount <= 0) {
+      document.getElementById("leErr").textContent = "Please select party, valid date, and amount > 0.";
       return;
     }
 
@@ -3185,12 +3235,12 @@
     if (editingLedgerEntryId) {
       res = await api(`/api/ledger/entries/${editingLedgerEntryId}`, {
         method: "PUT",
-        body: JSON.stringify({ entry_date, entry_type, amount, payment_mode, note, invoice_id }),
+        body: JSON.stringify({ entry_date, entry_type, amount, payment_mode, note }),
       });
     } else {
       res = await api("/api/ledger/entries", {
         method: "POST",
-        body: JSON.stringify({ username, entry_date, entry_type, amount, payment_mode, note, invoice_id }),
+        body: JSON.stringify({ party_id, entry_date, entry_type, amount, payment_mode, note }),
       });
     }
     if (!res.ok) {
@@ -3200,37 +3250,57 @@
     }
 
     closeModal("ledgerEntryModal");
-    showToast(editingLedgerEntryId ? "Ledger entry updated" : "Ledger entry saved");
+    showToast(editingLedgerEntryId ? "Entry updated" : "Entry saved");
     if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
-      await openCustomerLedger(currentStmtData.username);
+      await openPartyLedger(currentStmtData.id);
     }
     loadLedger();
-    loadData(true);
   }
 
   function confirmDeleteLedgerEntry(entryId, label) {
-    pendingDeleteEntryId = entryId;
+    pendingDeleteTarget = { kind: "entry", id: entryId };
+    document.getElementById("ldTitle").textContent = "Delete Entry?";
     document.getElementById("ldSub").textContent = label || "";
     document.getElementById("ledgerDelModal").classList.remove("hidden");
   }
 
-  async function executeDeleteLedgerEntry() {
-    if (!pendingDeleteEntryId) return;
-    const id = pendingDeleteEntryId;
-    pendingDeleteEntryId = null;
+  function confirmDeleteParty() {
+    if (!currentStmtData) return;
+    pendingDeleteTarget = { kind: "party", id: currentStmtData.id };
+    document.getElementById("ldTitle").textContent = "Delete Party?";
+    document.getElementById("ldSub").textContent = `${currentStmtData.party_name} & all its ledger entries will be removed.`;
+    document.getElementById("ledgerDelModal").classList.remove("hidden");
+  }
+
+  async function executeLedgerDelete() {
+    if (!pendingDeleteTarget) return;
+    const tgt = pendingDeleteTarget;
+    pendingDeleteTarget = null;
     closeModal("ledgerDelModal");
-    const res = await api(`/api/ledger/entries/${id}`, { method: "DELETE" });
+
+    if (tgt.kind === "party") {
+      const res = await api(`/api/ledger/parties/${tgt.id}`, { method: "DELETE" });
+      if (res.ok) {
+        closeLedgerStmt();
+        currentStmtData = null;
+        showToast("Party deleted");
+        loadLedger();
+      }
+      return;
+    }
+
+    const res = await api(`/api/ledger/entries/${tgt.id}`, { method: "DELETE" });
     if (res.ok) {
-      showToast("Ledger entry deleted");
-      if (currentStmtData) await openCustomerLedger(currentStmtData.username);
+      showToast("Entry deleted");
+      if (currentStmtData) await openPartyLedger(currentStmtData.id);
       loadLedger();
     }
   }
 
-  function _buildLedgerWhatsAppText(dataOrRow, detailedItems = null) {
+  function _buildPartyWhatsAppText(dataOrRow, detailedItems = null) {
     const bp = billProfile || {};
     const coName = (bp.company || "SpotNet Services").trim();
-    const custName = getCustomerDisplayName(dataOrRow);
+    const partyName = String(dataOrRow.party_name || "Customer").trim();
     const s = dataOrRow.summary || dataOrRow;
     const due = Number(s.balance_due || 0);
     const adv = Number(s.advance || 0);
@@ -3241,40 +3311,29 @@
     const dueStr = "\u20B9" + due.toLocaleString("en-IN", { maximumFractionDigits: 2 });
     const advStr = "\u20B9" + adv.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
-    const lines = [`Dear ${custName},`, ""];
+    const lines = [`Dear ${partyName},`, ""];
     if (due > 0) {
-      lines.push(`Friendly payment reminder for your ${coName} broadband account. \uD83D\uDE4F`, "");
+      lines.push("Friendly payment reminder for your pending account balance. \uD83D\uDE4F", "");
     } else {
-      lines.push(`Here is your updated ${coName} account ledger summary. \uD83D\uDCD2`, "");
+      lines.push("Here is your updated account ledger summary (Hisab). \uD83D\uDCD2", "");
     }
 
-    lines.push(`\uD83E\uDDFE Total Billed: ${billedStr}`);
+    lines.push(`\uD83E\uDDFE Total Due / Billed: ${billedStr}`);
     lines.push(`\u2705 Total Paid: ${paidStr}`);
     if (adv > 0) {
       lines.push(`\uD83D\uDD35 Advance Balance: ${advStr}`);
     } else if (due > 0) {
-      lines.push(`\u23F3 Balance Due: ${dueStr}`);
+      lines.push(`\u23F3 Pending Balance: ${dueStr}`);
     } else {
       lines.push("\u2705 Balance Due: \u20B90 (All Settled)");
     }
 
     if (detailedItems && detailedItems.length) {
-      const openInvs = detailedItems.filter((i) => i.kind === "invoice" && !i.is_paid);
-      const recentTxns = detailedItems.filter((i) => i.kind === "entry").slice(-3);
-      if (openInvs.length) {
-        lines.push("", "\uD83D\uDCCB Unpaid / Part-Paid Bills:");
-        openInvs.slice(-5).forEach((i) => {
-          const leftStr = "\u20B9" + Number(i.due_left || i.debit).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-          lines.push(`• ${i.ref} (${i.date}): ${leftStr} due`);
-        });
-      }
-      if (recentTxns.length) {
-        lines.push("", "\uD83D\uDCB8 Recent Ledger Entries:");
-        recentTxns.forEach((t) => {
-          const val = t.credit > 0 ? `+Paid \u20B9${t.credit}` : `+Due \u20B9${t.debit}`;
-          lines.push(`• ${t.date}: ${val} (${t.mode}${t.note ? ` - ${t.note}` : ""})`);
-        });
-      }
+      lines.push("", "\uD83D\uDCCB Recent Entries:");
+      detailedItems.slice(-6).forEach((t) => {
+        const val = t.entry_type === "due" ? `Due +\u20B9${t.debit}` : `Paid -\u20B9${t.credit}`;
+        lines.push(`• ${t.date}: ${val} (${t.mode}${t.note ? ` - ${t.note}` : ""})`);
+      });
     }
 
     if (due > 0 && (bp.upi || bp.bank_ac)) {
@@ -3283,9 +3342,9 @@
       if (bp.bank_name) lines.push(`\uD83C\uDFE6 Bank: ${bp.bank_name}`);
       if (bp.bank_ac) lines.push(`\uD83D\uDD22 A/C No: ${bp.bank_ac}`);
       if (bp.bank_ifsc) lines.push(`\uD83C\uDFF7\uFE0F IFSC: ${bp.bank_ifsc}`);
-      lines.push("", "Kindly clear the pending due and share payment screenshot. Thank you! \uD83D\uDE4F");
+      lines.push("", "Kindly clear the pending balance at the earliest. Thank you! \uD83D\uDE4F");
     } else {
-      lines.push("", `Thank you for choosing ${coName}! \uD83D\uDE4F`);
+      lines.push("", "Thank you! \uD83D\uDE4F");
     }
     lines.push(`\uD83C\uDF10 ${coName}${bp.mobile ? ` | \uD83D\uDCDE ${bp.mobile}` : ""}`);
     return lines.join("\n");
@@ -3329,17 +3388,17 @@
     showToast(waPhone ? `WhatsApp Web opened (${waPhone}) with Hisab!` : "WhatsApp Web opened with Hisab (copied too)!");
   }
 
-  function shareQuickLedgerReminderWA(username) {
-    const row = ledgerRows.find((r) => r.username === username);
+  function shareQuickPartyReminderWA(partyId) {
+    const row = ledgerRows.find((r) => r.id === partyId);
     if (!row) return;
-    const txt = _buildLedgerWhatsAppText(row, null);
-    _sendWhatsAppText(txt, row.bill_phone, `SpotNet Hisab - ${getCustomerDisplayName(row)}`);
+    const txt = _buildPartyWhatsAppText(row, null);
+    _sendWhatsAppText(txt, row.phone, `Hisab - ${row.party_name}`);
   }
 
-  function shareCustomerLedgerWA() {
+  function sharePartyLedgerWA() {
     if (!currentStmtData) return;
-    const txt = _buildLedgerWhatsAppText(currentStmtData, currentStmtData.items || []);
-    _sendWhatsAppText(txt, currentStmtData.bill_phone, `SpotNet Ledger - ${getCustomerDisplayName(currentStmtData)}`);
+    const txt = _buildPartyWhatsAppText(currentStmtData, currentStmtData.items || []);
+    _sendWhatsAppText(txt, currentStmtData.phone, `Ledger - ${currentStmtData.party_name}`);
   }
 
   function printLedgerList() {
@@ -3347,17 +3406,9 @@
     _runPrintWithCleanup(() => document.body.classList.remove("printing-ledger"), 60);
   }
 
-  function printCustomerStmt() {
+  function printPartyStmt() {
     document.body.classList.add("printing-ledger-stmt");
     _runPrintWithCleanup(() => document.body.classList.remove("printing-ledger-stmt"), 60);
-  }
-
-  function exportLedgerExcel() {
-    const year = document.getElementById("ledgerYearFilter").value;
-    const search = document.getElementById("ledgerSearchInput").value.trim();
-    const status = document.getElementById("ledgerStatusFilter").value;
-    const params = new URLSearchParams({ year, search, status });
-    window.location.href = `/api/export/ledger-excel?${params}`;
   }
 
   document.getElementById("ledgerSearchInput").addEventListener("input", () => {
