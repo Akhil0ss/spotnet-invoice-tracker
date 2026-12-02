@@ -1995,53 +1995,60 @@
     return digits;
   }
 
+  function getCustomerDisplayName(inv) {
+    const billName = String(inv.bill_name || "").trim();
+    if (billName) return billName;
+    const raw = String(inv.username || "").trim().replace(/^b?spot_/i, "").replace(/_/g, " ").trim();
+    if (!raw) return String(inv.username || "Customer");
+    return raw.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+  }
+
   function buildWhatsAppMessage(inv) {
     const bp = billProfile || {};
     const baseAmt = Number(inv.custom_rate || 0);
     const amtStr = "\u20B9" + baseAmt.toLocaleString("en-IN", { maximumFractionDigits: 2 });
     const billDateFmt = fmtBillDate(inv.invoice_date);
     const endDateFmt = addBillDays(inv.invoice_date, 30);
-    const custName = (inv.bill_name || inv.username || "").trim();
+    const custName = getCustomerDisplayName(inv);
     const billNo = inv.bill_no || "-";
-    const coName = (bp.company || "SPOTNET SERVICES").trim();
+    const coName = (bp.company || "SpotNet Services").trim();
 
     if (inv.is_paid) {
       return [
-        `Hello *${custName}*,`,
+        `Dear ${custName},`,
         "",
-        `Thank you for your payment! Please find attached your *${coName}* broadband payment receipt PDF.`,
+        "Thank you for your payment! \uD83D\uDE4F",
+        `Please find attached your ${coName} broadband invoice PDF. \uD83D\uDCC4`,
         "",
-        `*Bill No:* ${billNo}`,
-        `*Username:* ${inv.username}`,
-        `*RC Date:* ${billDateFmt}`,
-        `*Validity:* ${billDateFmt} to ${endDateFmt}`,
-        `*Amount:* ${amtStr} *(Paid)*`,
+        `\uD83E\uDDFE Bill No: ${billNo}`,
+        `\uD83D\uDCC5 RC Date: ${billDateFmt}`,
+        `\u23F3 Validity: ${billDateFmt} to ${endDateFmt}`,
+        `\uD83D\uDCB0 Amount Paid: ${amtStr} \u2705`,
         "",
-        `Thank you for staying connected with *${coName}*!`,
+        `Thank you for choosing ${coName}! \uD83C\uDF10`,
+        ...(bp.mobile ? [`\uD83D\uDCDE Support: ${bp.mobile}`] : []),
       ].join("\n");
     }
 
     const lines = [
-      `Hello *${custName}*,`,
+      `Dear ${custName},`,
       "",
-      `Please find attached your *${coName}* broadband bill PDF.`,
+      `Please find attached your ${coName} broadband bill PDF. \uD83D\uDCC4`,
       "",
-      `*Bill No:* ${billNo}`,
-      `*Username:* ${inv.username}`,
-      `*RC Date:* ${billDateFmt}`,
-      `*Validity:* ${billDateFmt} to ${endDateFmt}`,
-      `*Amount Due:* ${amtStr}`,
+      `\uD83E\uDDFE Bill No: ${billNo}`,
+      `\uD83D\uDCC5 RC Date: ${billDateFmt}`,
+      `\u23F3 Validity: ${billDateFmt} to ${endDateFmt}`,
+      `\uD83D\uDCB0 Amount Due: ${amtStr} \u23F3`,
     ];
     if (bp.upi || bp.bank_ac) {
       lines.push("");
-      if (bp.upi) lines.push(`*UPI Payment:* ${bp.upi}`);
-      if (bp.bank_ac) {
-        const bankInfo = [bp.bank_name, `A/C: ${bp.bank_ac}`, bp.bank_ifsc ? `IFSC: ${bp.bank_ifsc}` : ""].filter(Boolean).join(" | ");
-        lines.push(`*Bank:* ${bankInfo}`);
-      }
+      if (bp.upi) lines.push(`\uD83D\uDCB3 UPI Payment: ${bp.upi}`);
+      if (bp.bank_name) lines.push(`\uD83C\uDFE6 Bank: ${bp.bank_name}`);
+      if (bp.bank_ac) lines.push(`\uD83D\uDD22 A/C No: ${bp.bank_ac}`);
+      if (bp.bank_ifsc) lines.push(`\uD83C\uDFF7\uFE0F IFSC: ${bp.bank_ifsc}`);
     }
-    lines.push("", "Kindly share the payment screenshot once paid. Thank you!");
-    lines.push(`— *${coName}*${bp.mobile ? ` (${bp.mobile})` : ""}`);
+    lines.push("", "Kindly share the payment screenshot once paid. Thank you! \uD83D\uDE4F");
+    lines.push(`\uD83C\uDF10 ${coName}${bp.mobile ? ` | \uD83D\uDCDE ${bp.mobile}` : ""}`);
     return lines.join("\n");
   }
 
@@ -2276,6 +2283,8 @@
   }
 
   function _downloadBlobAndOpenWhatsApp(blob, filename, waText, waPhone) {
+    try { navigator.clipboard?.writeText(waText); } catch (_) {}
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -2285,15 +2294,16 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 15000);
 
-    try { navigator.clipboard?.writeText(waText); } catch (_) {}
-
-    const baseWa = waPhone ? `https://wa.me/${waPhone}` : "https://wa.me/";
-    const waUrl = `${baseWa}?text=${encodeURIComponent(waText)}`;
-    window.open(waUrl, "_blank", "noopener");
+    const waQuery = waPhone
+      ? `phone=${encodeURIComponent(waPhone)}&text=${encodeURIComponent(waText)}`
+      : `text=${encodeURIComponent(waText)}`;
+    const waUrl = `https://web.whatsapp.com/send?${waQuery}`;
+    const win = window.open(waUrl, "spotnet_wa");
+    if (win) { try { win.focus(); } catch (_) {} }
     showToast(
       waPhone
-        ? `PDF downloaded & WhatsApp chat opened (${waPhone}) — attach PDF & send!`
-        : "PDF downloaded & WhatsApp opened — pick contact & attach PDF!"
+        ? `PDF downloaded & WhatsApp Web opened (${waPhone}) — attach PDF to send!`
+        : "PDF downloaded & WhatsApp Web opened — pick contact & attach PDF!"
     );
   }
 
@@ -2313,9 +2323,9 @@
       return;
     }
 
-    const safeUser = String(inv.username || "customer").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const safeCust = getCustomerDisplayName(inv).replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "Customer";
     const billTag = String(inv.bill_no || inv.invoice_date || "bill").replace(/[^a-zA-Z0-9_-]/g, "_");
-    const filename = `SpotNet_${billTag}_${safeUser}.pdf`;
+    const filename = `${safeCust}_${billTag}.pdf`;
     const waText = buildWhatsAppMessage(inv);
     const waPhone = normalizeWaPhone(inv.bill_phone);
 
@@ -2335,6 +2345,8 @@
       try {
         const pdfFile = new File([blob], filename, { type: "application/pdf" });
         if (navigator.canShare({ files: [pdfFile] })) {
+          try { navigator.clipboard?.writeText(waText); } catch (_) {}
+          showToast("Message copied — paste in WhatsApp caption if needed");
           await navigator.share({
             files: [pdfFile],
             title: `SpotNet Bill ${inv.bill_no || ""}`.trim(),
