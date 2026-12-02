@@ -576,8 +576,21 @@
       .table-wrap th { font-size: 9.5px; letter-spacing: 0; }
       .table-wrap th:nth-child(1), .table-wrap td:nth-child(1) { width: 1%; padding: 4px 2px; text-align: center; }
       .table-wrap th:nth-child(2), .table-wrap td:nth-child(2) { width: 1%; padding: 4px 2px; text-align: center; }
-      .table-wrap th:nth-child(3), .table-wrap td:nth-child(3) { max-width: 74px; }
-      .uname-txt { max-width: 58px; display: inline-block; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+      .table-wrap th:nth-child(3), .table-wrap td:nth-child(3) {
+        max-width: none;
+        white-space: normal;
+        word-break: break-word;
+      }
+      .uname-txt {
+        max-width: none;
+        display: inline;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+        word-break: break-word;
+        line-height: 1.2;
+        vertical-align: middle;
+      }
       .edit-bill-btn { padding: 0 1px; font-size: 10px; }
       .table-wrap th:nth-child(4), .table-wrap td:nth-child(4) { font-size: 9px; text-align: center; white-space: nowrap; }
       .table-wrap th:nth-child(6), .table-wrap td:nth-child(6) { text-align: center; overflow: visible; position: relative; }
@@ -728,6 +741,19 @@
       body.printing-analytics #ledgerTab { display: none !important; }
       body.printing-analytics #analyticsTab { display: block !important; }
       body.printing-analytics #analyticsTab button { display: none !important; }
+      body.printing-analytics .analytics-grid {
+        grid-template-columns: repeat(4, 1fr) !important;
+        gap: 8px !important;
+        margin-bottom: 10px !important;
+      }
+      body.printing-analytics .analytics-bar-row {
+        grid-template-columns: 1fr 1fr !important;
+        gap: 10px !important;
+        margin-bottom: 10px !important;
+      }
+      body.printing-analytics .stat-card { padding: 8px 10px !important; box-shadow: none !important; }
+      body.printing-analytics .stat-val { font-size: 14pt !important; }
+      body.printing-analytics .panel { box-shadow: none !important; padding: 10px !important; }
       body.printing-ledger #invoicesTab,
       body.printing-ledger #analyticsTab,
       body.printing-ledger .ledger-no-print { display: none !important; }
@@ -916,8 +942,9 @@
       font-weight: 600;
       color: var(--muted);
     }
+    #invoicesTab td:nth-child(3) { white-space: normal; word-break: break-word; }
     .user-cell { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
-    .uname-txt { overflow: hidden; text-overflow: ellipsis; }
+    .uname-txt { white-space: normal; word-break: break-word; line-height: 1.25; overflow: visible; text-overflow: clip; }
     .edit-bill-btn {
       background: transparent;
       border: none;
@@ -1151,9 +1178,15 @@
       font-weight: 600;
     }
     @media (max-width: 720px) {
-      .ledger-filters { flex-wrap: wrap; gap: 5px; padding: 6px; }
-      #ledgerSearchInput { flex: 1 1 100% !important; min-width: 0 !important; font-size: 11px; padding: 5px 7px; }
-      #ledgerStatusFilter, #ledgerYearFilter, #ledgerMonthFilter { flex: 1 1 0; min-width: 0; font-size: 11px; padding: 5px 4px; }
+      .ledger-filters { flex-wrap: nowrap; gap: 4px; padding: 6px; }
+      #ledgerSearchInput { flex: 1 1 65px !important; min-width: 55px !important; width: auto; font-size: 11px; padding: 5px 6px; }
+      #ledgerStatusFilter, #ledgerYearFilter, #ledgerMonthFilter {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 0;
+        font-size: 10.5px;
+        padding: 5px 2px;
+      }
       .ledger-wrap th, .ledger-wrap td { padding: 7px 4px; font-size: 11px; white-space: nowrap; }
       .ledger-wrap th { font-size: 9.5px; letter-spacing: 0; }
       .ledger-col-sr { display: none; }
@@ -1407,22 +1440,22 @@
       </div>
 
       <div class="ledger-filters ledger-no-print">
-        <input id="ledgerSearchInput" class="input" type="text" placeholder="Search party name, phone, note..." style="flex:1;min-width:170px;" />
+        <input id="ledgerSearchInput" class="input" type="text" placeholder="Search..." style="flex:1;min-width:140px;" />
         <select id="ledgerStatusFilter" class="select">
-          <option value="all">All Parties</option>
-          <option value="due_all">Pending Due (All)</option>
+          <option value="all">All</option>
+          <option value="due_all">Pending</option>
           <option value="part_paid">Part Paid</option>
-          <option value="due">Unpaid / Due</option>
-          <option value="settled">Paid / Settled</option>
+          <option value="due">Unpaid</option>
+          <option value="settled">Paid</option>
           <option value="advance">Advance</option>
         </select>
         <select id="ledgerYearFilter" class="select">
-          <option value="" selected>All Time</option>
+          <option value="" selected>All Yr</option>
           <option value="2026">2026</option>
           <option value="2025">2025</option>
         </select>
         <select id="ledgerMonthFilter" class="select" title="Filter by Month">
-          <option value="" selected>All Months</option>
+          <option value="" selected>All Mo</option>
           <option value="01">Jan</option>
           <option value="02">Feb</option>
           <option value="03">Mar</option>
