@@ -730,6 +730,8 @@ def delete_invoice(invoice_id: int) -> bool:
 def _compute_party_totals(party_entries: list[dict[str, Any]]) -> dict[str, Any]:
     total_due_billed = 0.0
     total_paid = 0.0
+    total_cash_paid = 0.0
+    total_discount = 0.0
     due_count = 0
     pay_count = 0
 
@@ -739,12 +741,19 @@ def _compute_party_totals(party_entries: list[dict[str, Any]]) -> dict[str, Any]
         if etype == "due":
             total_due_billed += amt
             due_count += 1
-        elif etype in ("payment", "discount"):
+        elif etype == "discount":
             total_paid += amt
+            total_discount += amt
+            pay_count += 1
+        elif etype == "payment":
+            total_paid += amt
+            total_cash_paid += amt
             pay_count += 1
 
     total_due_billed = round(total_due_billed, 2)
     total_paid = round(total_paid, 2)
+    total_cash_paid = round(total_cash_paid, 2)
+    total_discount = round(total_discount, 2)
     net = round(total_due_billed - total_paid, 2)
     balance_due = round(max(0.0, net), 2)
     advance = round(max(0.0, -net), 2)
@@ -765,6 +774,8 @@ def _compute_party_totals(party_entries: list[dict[str, Any]]) -> dict[str, Any]
         "pay_count": pay_count,
         "total_billed": total_due_billed,
         "total_paid": total_paid,
+        "total_cash_paid": total_cash_paid,
+        "total_discount": total_discount,
         "balance_due": balance_due,
         "advance": advance,
         "status": status,
@@ -797,9 +808,27 @@ def get_ledger_overview(
             )
 
     ents_by_p: dict[int, list[dict[str, Any]]] = {}
+    mode_map: dict[str, dict[str, Any]] = {}
+    month_map: dict[str, dict[str, Any]] = {}
+
     for ent in entries:
         pid = int(ent["party_id"])
         ents_by_p.setdefault(pid, []).append(ent)
+        etype = ent["entry_type"]
+        amt = float(ent["amount"] or 0.0)
+        mkey = str(ent["entry_date"] or "")[:7]
+        if mkey:
+            mb = month_map.setdefault(mkey, {"month_key": mkey, "due": 0.0, "paid": 0.0, "count": 0})
+            mb["count"] += 1
+            if etype == "due":
+                mb["due"] = round(mb["due"] + amt, 2)
+            elif etype in ("payment", "discount"):
+                mb["paid"] = round(mb["paid"] + amt, 2)
+        if etype == "payment":
+            mode = (ent.get("payment_mode") or "Cash").strip() or "Cash"
+            md = mode_map.setdefault(mode, {"mode": mode, "amount": 0.0, "count": 0})
+            md["amount"] = round(md["amount"] + amt, 2)
+            md["count"] += 1
 
     rows_all: list[dict[str, Any]] = []
     for p in parties:
@@ -817,14 +846,37 @@ def get_ledger_overview(
 
     summary = {
         "parties_count": len(rows_all),
+        "entries_count": len(entries),
         "due_parties": sum(1 for r in rows_all if r["balance_due"] > 0),
+        "unpaid_only_parties": sum(1 for r in rows_all if r["status"] == "due"),
         "part_paid_parties": sum(1 for r in rows_all if r["status"] == "part_paid"),
-        "settled_parties": sum(1 for r in rows_all if r["balance_due"] <= 0.009),
+        "settled_parties": sum(1 for r in rows_all if r["status"] == "settled"),
+        "advance_parties": sum(1 for r in rows_all if r["status"] == "advance"),
         "total_billed": round(sum(r["total_billed"] for r in rows_all), 2),
         "total_paid": round(sum(r["total_paid"] for r in rows_all), 2),
+        "total_cash_paid": round(sum(r["total_cash_paid"] for r in rows_all), 2),
+        "total_discount": round(sum(r["total_discount"] for r in rows_all), 2),
         "total_due": round(sum(r["balance_due"] for r in rows_all), 2),
         "total_advance": round(sum(r["advance"] for r in rows_all), 2),
     }
+
+    mode_breakdown = sorted(mode_map.values(), key=lambda x: (-x["amount"], x["mode"]))
+    monthly_trend = sorted(month_map.values(), key=lambda x: x["month_key"])[-6:]
+    top_pending = sorted(
+        [
+            {
+                "id": r["id"],
+                "party_name": r["party_name"],
+                "balance_due": r["balance_due"],
+                "total_billed": r["total_billed"],
+                "total_paid": r["total_paid"],
+                "status": r["status"],
+            }
+            for r in rows_all
+            if r["balance_due"] > 0.009
+        ],
+        key=lambda x: (-x["balance_due"], x["party_name"].lower()),
+    )[:5]
 
     q = search.strip().lower()
     filtered = []
@@ -849,6 +901,9 @@ def get_ledger_overview(
     return {
         "year": yr or "all",
         "summary": summary,
+        "mode_breakdown": mode_breakdown,
+        "monthly_trend": monthly_trend,
+        "top_pending": top_pending,
         "rows": filtered,
     }
 
