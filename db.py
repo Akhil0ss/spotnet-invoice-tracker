@@ -929,6 +929,17 @@ def get_ledger_overview(
     }
 
 
+def _is_recent_iso(ts_str: str | None, window_sec: int = 15) -> bool:
+    if not ts_str:
+        return False
+    clean = str(ts_str).replace(" IST", "").strip()
+    try:
+        dt = datetime.strptime(clean, "%Y-%m-%d %H:%M:%S").replace(tzinfo=IST)
+        return abs((datetime.now(IST) - dt).total_seconds()) <= window_sec
+    except Exception:
+        return False
+
+
 def create_ledger_party(
     party_name: str,
     phone: str = "",
@@ -945,6 +956,15 @@ def create_ledger_party(
     clean_note = (note or "").strip()
 
     with get_conn() as db:
+        dup = db.fetchone(
+            "SELECT * FROM ledger_parties WHERE LOWER(TRIM(party_name)) = LOWER(?) AND TRIM(phone) = ? ORDER BY id DESC LIMIT 1",
+            (name, clean_phone),
+        )
+        if dup:
+            if _is_recent_iso(dup.get("created_at"), 15):
+                return dup
+            raise ValueError("Party with this name & mobile already exists")
+
         if db._pg:
             party = db.fetchone(
                 "INSERT INTO ledger_parties (party_name, phone, note, created_at) "
@@ -1095,6 +1115,13 @@ def create_ledger_entry(
         party = db.fetchone("SELECT id FROM ledger_parties WHERE id = ?", (party_id,))
         if not party:
             raise ValueError("Party not found")
+        recent_dup = db.fetchone(
+            "SELECT * FROM ledger_entries WHERE party_id = ? AND entry_date = ? AND entry_type = ? "
+            "AND amount = ? AND payment_mode = ? AND note = ? ORDER BY id DESC LIMIT 1",
+            (party_id, clean_date, etype, amt, mode, clean_note),
+        )
+        if recent_dup and _is_recent_iso(recent_dup.get("created_at"), 15):
+            return recent_dup
         if db._pg:
             row = db.fetchone(
                 "INSERT INTO ledger_entries "

@@ -1558,7 +1558,7 @@
         <input id="manualRate" class="input" type="number" step="0.01" placeholder="Auto-filled from saved rate if blank" />
       </div>
       <div class="modal-actions">
-        <button class="btn btn-primary" onclick="saveManualInvoice()">Add</button>
+        <button id="manualSaveBtn" class="btn btn-primary" onclick="saveManualInvoice()">Add</button>
       </div>
     </div>
   </div>
@@ -1750,7 +1750,7 @@
       </div>
       <div id="lpErr" style="font-size:12px;color:var(--red);min-height:18px;"></div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-primary" onclick="saveLedgerParty()">Save Party</button>
+        <button id="savePartyBtn" type="button" class="btn btn-primary" onclick="saveLedgerParty()">Save Party</button>
       </div>
     </div>
   </div>
@@ -1797,7 +1797,7 @@
       </div>
       <div id="leErr" style="font-size:12px;color:var(--red);min-height:18px;"></div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-primary" onclick="saveLedgerEntry()">Save Entry</button>
+        <button id="saveEntryBtn" type="button" class="btn btn-primary" onclick="saveLedgerEntry()">Save Entry</button>
       </div>
     </div>
   </div>
@@ -3432,24 +3432,41 @@
     }
   }
 
+  const _busySubmitLocks = new Set();
+  async function _withSubmitLock(key, btnId, busyLabel, fn) {
+    if (_busySubmitLocks.has(key)) return;
+    _busySubmitLocks.add(key);
+    const btn = btnId ? document.getElementById(btnId) : null;
+    const prevTxt = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = busyLabel; }
+    try {
+      await fn();
+    } finally {
+      _busySubmitLocks.delete(key);
+      if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
+    }
+  }
+
   async function saveManualInvoice() {
     const username = document.getElementById("manualUser").value.trim();
     const invoice_date = document.getElementById("manualDate").value;
     const r = document.getElementById("manualRate").value;
     if (!username || !invoice_date) return;
-    await api("/api/invoices/manual", {
-      method: "POST",
-      body: JSON.stringify({
-        username,
-        invoice_date,
-        custom_rate: r === "" ? null : parseFloat(r),
-      }),
+    await _withSubmitLock("manualInv", "manualSaveBtn", "Adding...", async () => {
+      await api("/api/invoices/manual", {
+        method: "POST",
+        body: JSON.stringify({
+          username,
+          invoice_date,
+          custom_rate: r === "" ? null : parseFloat(r),
+        }),
+      });
+      closeModal("manualModal");
+      currentMonth = invoice_date.slice(0, 7);
+      document.getElementById("monthPicker").value = currentMonth;
+      currentPage = 1;
+      loadData(true);
     });
-    closeModal("manualModal");
-    currentMonth = invoice_date.slice(0, 7);
-    document.getElementById("monthPicker").value = currentMonth;
-    currentPage = 1;
-    loadData(true);
   }
 
   document.getElementById("monthPicker").addEventListener("change", async (e) => {
@@ -3719,30 +3736,32 @@
       return;
     }
 
-    let res;
-    if (editingPartyId) {
-      res = await api(`/api/ledger/parties/${editingPartyId}`, {
-        method: "PUT",
-        body: JSON.stringify({ party_name, phone, note }),
-      });
-    } else {
-      res = await api("/api/ledger/parties", {
-        method: "POST",
-        body: JSON.stringify({ party_name, phone, note, opening_due, opening_date }),
-      });
-    }
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      document.getElementById("lpErr").textContent = err.detail || "Could not save party.";
-      return;
-    }
+    await _withSubmitLock("ledgerParty", "savePartyBtn", "Saving...", async () => {
+      let res;
+      if (editingPartyId) {
+        res = await api(`/api/ledger/parties/${editingPartyId}`, {
+          method: "PUT",
+          body: JSON.stringify({ party_name, phone, note }),
+        });
+      } else {
+        res = await api("/api/ledger/parties", {
+          method: "POST",
+          body: JSON.stringify({ party_name, phone, note, opening_due, opening_date }),
+        });
+      }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        document.getElementById("lpErr").textContent = err.detail || "Could not save party.";
+        return;
+      }
 
-    closeModal("ledgerPartyModal");
-    showToast(editingPartyId ? "Party updated" : "Party added");
-    if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
-      await openPartyLedger(currentStmtData.id, false);
-    }
-    loadLedger();
+      closeModal("ledgerPartyModal");
+      showToast(editingPartyId ? "Party updated" : "Party added");
+      if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
+        await openPartyLedger(currentStmtData.id, false);
+      }
+      loadLedger();
+    });
   }
 
   async function openPartyLedger(partyId, resetPage = true) {
@@ -3962,30 +3981,32 @@
       return;
     }
 
-    let res;
-    if (editingLedgerEntryId) {
-      res = await api(`/api/ledger/entries/${editingLedgerEntryId}`, {
-        method: "PUT",
-        body: JSON.stringify({ entry_date, entry_type, amount, payment_mode, note }),
-      });
-    } else {
-      res = await api("/api/ledger/entries", {
-        method: "POST",
-        body: JSON.stringify({ party_id, entry_date, entry_type, amount, payment_mode, note }),
-      });
-    }
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      document.getElementById("leErr").textContent = err.detail || "Could not save entry.";
-      return;
-    }
+    await _withSubmitLock("ledgerEntry", "saveEntryBtn", "Saving...", async () => {
+      let res;
+      if (editingLedgerEntryId) {
+        res = await api(`/api/ledger/entries/${editingLedgerEntryId}`, {
+          method: "PUT",
+          body: JSON.stringify({ entry_date, entry_type, amount, payment_mode, note }),
+        });
+      } else {
+        res = await api("/api/ledger/entries", {
+          method: "POST",
+          body: JSON.stringify({ party_id, entry_date, entry_type, amount, payment_mode, note }),
+        });
+      }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        document.getElementById("leErr").textContent = err.detail || "Could not save entry.";
+        return;
+      }
 
-    closeModal("ledgerEntryModal");
-    showToast(editingLedgerEntryId ? "Entry updated" : "Entry saved");
-    if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
-      await openPartyLedger(currentStmtData.id, false);
-    }
-    loadLedger();
+      closeModal("ledgerEntryModal");
+      showToast(editingLedgerEntryId ? "Entry updated" : "Entry saved");
+      if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
+        await openPartyLedger(currentStmtData.id, false);
+      }
+      loadLedger();
+    });
   }
 
   function openSensitiveConfirm({ kind, id = null, year = "", title = "Confirm?", sub = "", danger = true }) {
@@ -4031,55 +4052,57 @@
   }
 
   async function executeLedgerDelete() {
-    if (!pendingDeleteTarget) return;
+    if (!pendingDeleteTarget || _busySubmitLocks.has("sensitiveConfirm")) return;
     const tgt = pendingDeleteTarget;
     pendingDeleteTarget = null;
     closeModal("ledgerDelModal");
 
-    if (tgt.kind === "clean_year") {
-      const res = await api("/api/admin/year-cleanup", {
-        method: "POST",
-        body: JSON.stringify({ year: tgt.year }),
-      });
-      const data = await res.json();
-      document.getElementById("yeMsg").textContent = `Cleared ${data.deleted} records for ${tgt.year} (customer rates preserved).`;
-      showToast(`Cleared ${data.deleted} records for ${tgt.year}`);
-      loadData(true);
-      return;
-    }
-
-    if (tgt.kind === "settle") {
-      const p = getLedgerPeriodParams();
-      const qs = new URLSearchParams({ year: p.year, month: p.month });
-      const res = await api(`/api/ledger/parties/${tgt.id}/settle?${qs}`, {
-        method: "POST",
-      });
-      const d = await res.json();
-      if (d.settled) {
-        showToast("Full balance settled (Marked Paid)");
-        await openPartyLedger(tgt.id, false);
-        loadLedger();
+    await _withSubmitLock("sensitiveConfirm", "ldYesBtn", "Wait...", async () => {
+      if (tgt.kind === "clean_year") {
+        const res = await api("/api/admin/year-cleanup", {
+          method: "POST",
+          body: JSON.stringify({ year: tgt.year }),
+        });
+        const data = await res.json();
+        document.getElementById("yeMsg").textContent = `Cleared ${data.deleted} records for ${tgt.year} (customer rates preserved).`;
+        showToast(`Cleared ${data.deleted} records for ${tgt.year}`);
+        loadData(true);
+        return;
       }
-      return;
-    }
 
-    if (tgt.kind === "party") {
-      const res = await api(`/api/ledger/parties/${tgt.id}`, { method: "DELETE" });
+      if (tgt.kind === "settle") {
+        const p = getLedgerPeriodParams();
+        const qs = new URLSearchParams({ year: p.year, month: p.month });
+        const res = await api(`/api/ledger/parties/${tgt.id}/settle?${qs}`, {
+          method: "POST",
+        });
+        const d = await res.json();
+        if (d.settled) {
+          showToast("Full balance settled (Marked Paid)");
+          await openPartyLedger(tgt.id, false);
+          loadLedger();
+        }
+        return;
+      }
+
+      if (tgt.kind === "party") {
+        const res = await api(`/api/ledger/parties/${tgt.id}`, { method: "DELETE" });
+        if (res.ok) {
+          closeLedgerStmt();
+          currentStmtData = null;
+          showToast("Party deleted");
+          loadLedger();
+        }
+        return;
+      }
+
+      const res = await api(`/api/ledger/entries/${tgt.id}`, { method: "DELETE" });
       if (res.ok) {
-        closeLedgerStmt();
-        currentStmtData = null;
-        showToast("Party deleted");
+        showToast("Entry deleted");
+        if (currentStmtData) await openPartyLedger(currentStmtData.id, false);
         loadLedger();
       }
-      return;
-    }
-
-    const res = await api(`/api/ledger/entries/${tgt.id}`, { method: "DELETE" });
-    if (res.ok) {
-      showToast("Entry deleted");
-      if (currentStmtData) await openPartyLedger(currentStmtData.id, false);
-      loadLedger();
-    }
+    });
   }
 
   function _buildPartyWhatsAppText(dataOrRow, detailedItems = null) {
