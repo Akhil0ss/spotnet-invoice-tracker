@@ -1998,9 +1998,7 @@
   function getCustomerDisplayName(inv) {
     const billName = String(inv.bill_name || "").trim();
     if (billName) return billName;
-    const raw = String(inv.username || "").trim().replace(/^b?spot_/i, "").replace(/_/g, " ").trim();
-    if (!raw) return String(inv.username || "Customer");
-    return raw.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    return String(inv.username || "Customer").trim();
   }
 
   function buildWhatsAppMessage(inv) {
