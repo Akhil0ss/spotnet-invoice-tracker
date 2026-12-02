@@ -549,6 +549,163 @@ def export_excel(month: str = "", year: str = "") -> Response:
     )
 
 
+# --- Customer Ledger Endpoints ---
+
+class LedgerEntryRequest(BaseModel):
+    username: str
+    entry_date: str
+    entry_type: str = "payment"  # payment | charge | discount
+    amount: float
+    payment_mode: str = "Cash"
+    note: str = ""
+    invoice_id: int | None = None
+
+
+class LedgerEntryUpdateRequest(BaseModel):
+    entry_date: str
+    entry_type: str = "payment"
+    amount: float
+    payment_mode: str = "Cash"
+    note: str = ""
+    invoice_id: int | None = None
+
+
+@app.get("/api/ledger", dependencies=[Depends(require_auth)])
+def get_ledger(year: str = "", search: str = "", status: str = "all") -> dict[str, Any]:
+    return db.get_ledger_overview(year=year, search=search, status=status)
+
+
+@app.get("/api/ledger/{username}", dependencies=[Depends(require_auth)])
+def get_customer_ledger(username: str, year: str = "") -> dict[str, Any]:
+    return db.get_customer_ledger(username=username, year=year)
+
+
+@app.post("/api/ledger/entries", dependencies=[Depends(require_auth)])
+def add_ledger_entry(body: LedgerEntryRequest) -> dict[str, Any]:
+    try:
+        entry = db.create_ledger_entry(
+            username=body.username,
+            entry_date=body.entry_date,
+            entry_type=body.entry_type,
+            amount=body.amount,
+            payment_mode=body.payment_mode,
+            note=body.note,
+            invoice_id=body.invoice_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "entry": entry}
+
+
+@app.put("/api/ledger/entries/{entry_id}", dependencies=[Depends(require_auth)])
+def edit_ledger_entry(entry_id: int, body: LedgerEntryUpdateRequest) -> dict[str, Any]:
+    try:
+        updated = db.update_ledger_entry(
+            entry_id=entry_id,
+            entry_date=body.entry_date,
+            entry_type=body.entry_type,
+            amount=body.amount,
+            payment_mode=body.payment_mode,
+            note=body.note,
+            invoice_id=body.invoice_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail="Ledger entry not found")
+    return {"ok": True, "entry": updated}
+
+
+@app.delete("/api/ledger/entries/{entry_id}", dependencies=[Depends(require_auth)])
+def remove_ledger_entry(entry_id: int) -> dict[str, Any]:
+    if not db.delete_ledger_entry(entry_id):
+        raise HTTPException(status_code=404, detail="Ledger entry not found")
+    return {"ok": True}
+
+
+@app.post("/api/ledger/{username}/mark-all-paid", dependencies=[Depends(require_auth)])
+def mark_customer_all_paid(username: str, year: str = "") -> dict[str, Any]:
+    count = db.mark_customer_invoices_paid(username=username, year=year)
+    return {"ok": True, "updated": count}
+
+
+@app.get("/api/export/ledger-excel", dependencies=[Depends(require_auth)])
+def export_ledger_excel(year: str = "", search: str = "", status: str = "all") -> Response:
+    data_res = db.get_ledger_overview(year=year, search=search, status=status)
+    rows = data_res["rows"]
+    summary = data_res["summary"]
+    label = data_res["year"]
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = f"Ledger_{label}"
+    headers = ["Sr. No.", "Customer Name", "Username", "Phone", "Bills (Paid/Total)", "Total Billed (INR)", "Total Paid (INR)", "Balance Due (INR)", "Advance (INR)", "Status"]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color="EA580C", end_color="EA580C", fill_type="solid")
+    header_font = Font(bold=True, color="FFFFFF")
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    status_labels = {"settled": "Paid", "part_paid": "Part Paid", "due": "Unpaid / Due", "advance": "Advance"}
+    paid_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    part_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+    due_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+    adv_fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
+
+    for idx, r in enumerate(rows, start=1):
+        st = r["status"]
+        ws.append([
+            idx,
+            r["bill_name"] or r["username"],
+            r["username"],
+            r["bill_phone"] or "",
+            f"{r['paid_bills']}/{r['total_bills']}",
+            float(r["total_billed"]),
+            float(r["total_paid"]),
+            float(r["balance_due"]),
+            float(r["advance"]),
+            status_labels.get(st, st),
+        ])
+        fill = paid_fill if st == "settled" else part_fill if st == "part_paid" else adv_fill if st == "advance" else due_fill
+        for c in range(1, 11):
+            ws.cell(row=idx + 1, column=c).fill = fill
+
+    ws.append([])
+    ws.append([
+        "",
+        "TOTAL",
+        f"{len(rows)} customers",
+        "",
+        "",
+        float(sum(r["total_billed"] for r in rows)),
+        float(sum(r["total_paid"] for r in rows)),
+        float(sum(r["balance_due"] for r in rows)),
+        float(sum(r["advance"] for r in rows)),
+        f"Summary Due: {summary['total_due']}",
+    ])
+
+    for col in ws.columns:
+        max_len = max((len(str(c.value or "")) for c in col), default=10)
+        ws.column_dimensions[col[0].column_letter].width = max(max_len + 4, 14)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    raw = buf.getvalue()
+    filename = f"SpotNet_Ledger_{label}.xlsx"
+    return Response(
+        content=raw,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(len(raw)),
+        },
+    )
+
+
 if __name__ == "__main__":
     import sys
     import uvicorn
