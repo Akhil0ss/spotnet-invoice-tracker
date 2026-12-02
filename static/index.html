@@ -897,12 +897,18 @@
     }
     .ledger-cust-name:hover { color: var(--orange-dark); text-decoration: underline; }
     .ledger-amt { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .ledger-col-act {
+      width: 1%;
+      text-align: right !important;
+      padding-right: 8px !important;
+      white-space: nowrap;
+    }
     .ledger-act-btns {
       display: inline-grid;
       grid-template-columns: repeat(2, 52px);
       gap: 6px;
       align-items: center;
-      justify-content: center;
+      justify-content: end;
     }
     .ledger-act-btns .btn-sm {
       width: 100%;
@@ -1323,7 +1329,7 @@
               <th style="text-align:right;">Total</th>
               <th style="text-align:right;">Paid</th>
               <th style="text-align:right;">Due</th>
-              <th class="ledger-col-act" style="text-align:center;"><span class="th-full">Actions</span><span class="th-short">Act</span></th>
+              <th class="ledger-col-act" style="text-align:right;"><span class="th-full">Actions</span><span class="th-short">Act</span></th>
             </tr>
           </thead>
           <tbody id="ledgerBody"></tbody>
@@ -1606,15 +1612,15 @@
     </div>
   </div>
 
-  <!-- Ledger Delete Square Confirmation Modal (Entry or Party) -->
+  <!-- Sensitive Action Square Confirmation Modal (Delete Entry / Party / Settle / Clean Year) -->
   <div id="ledgerDelModal" class="modal-backdrop hidden no-print" style="z-index:65;">
     <div class="modal modal-square">
-      <button class="modal-close" title="Close" onclick="closeModal('ledgerDelModal')">✕</button>
-      <div id="ldTitle" style="font-size:16px;font-weight:700;color:var(--red);margin-bottom:6px;">Delete Entry?</div>
+      <button class="modal-close" title="Close" onclick="cancelLedgerConfirm()">✕</button>
+      <div id="ldTitle" style="font-size:16px;font-weight:700;color:var(--red);margin-bottom:6px;">Confirm Delete?</div>
       <div id="ldSub" style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:16px;"></div>
       <div style="display:flex;gap:10px;justify-content:center;">
-        <button type="button" class="btn btn-danger" style="min-width:84px;padding:8px 14px;" onclick="executeLedgerDelete()">Delete</button>
-        <button type="button" class="btn" style="min-width:84px;padding:8px 14px;" onclick="closeModal('ledgerDelModal')">Cancel</button>
+        <button id="ldYesBtn" type="button" class="btn btn-danger" style="min-width:84px;padding:8px 14px;" onclick="executeLedgerDelete()">Yes</button>
+        <button type="button" class="btn" style="min-width:84px;padding:8px 14px;" onclick="cancelLedgerConfirm()">No</button>
       </div>
     </div>
   </div>
@@ -2209,15 +2215,15 @@
     }
   }
 
-  async function cleanupYearData() {
+  function cleanupYearData() {
     const yr = document.getElementById("yeYearLbl").textContent || currentMonth.slice(0, 4);
-    const res = await api("/api/admin/year-cleanup", {
-      method: "POST",
-      body: JSON.stringify({ year: yr }),
+    openSensitiveConfirm({
+      kind: "clean_year",
+      year: yr,
+      title: `Clean Year ${yr}?`,
+      sub: `Permanently delete ALL invoices for ${yr}? (Customer rates stay preserved)`,
+      danger: true,
     });
-    const data = await res.json();
-    document.getElementById("yeMsg").textContent = `Cleared ${data.deleted} records for ${yr} (customer rates preserved).`;
-    loadData(true);
   }
 
   let lastAnalyticsData = null;
@@ -3215,7 +3221,7 @@
         <td style="text-align:right;"><span class="ledger-amt">${fmtINR(r.total_billed)}</span></td>
         <td style="text-align:right;"><span class="ledger-amt text-green">${fmtINR(r.total_paid)}</span></td>
         <td style="text-align:right;">${_ledgerDueCellHtml(r)}</td>
-        <td class="ledger-col-act" style="text-align:center;">
+        <td class="ledger-col-act" style="text-align:right;">
           <span class="ledger-act-btns">
             <button type="button" class="btn btn-sm" title="Receive Payment / Entry" onclick="openLedgerEntryModal(${r.id}, 'payment', ${r.balance_due})">₹<span class="ledger-pay-lbl"> Pay</span></button>
             <button type="button" class="btn btn-sm btn-wa" title="Send Reminder / Hisab on WhatsApp" onclick="shareQuickPartyReminderWA(${r.id})">${WA_SVG_ICON}</button>
@@ -3366,18 +3372,17 @@
     }).join("");
   }
 
-  async function settleCurrentParty() {
+  function settleCurrentParty() {
     if (!currentStmtData) return;
-    const year = document.getElementById("ledgerYearFilter").value;
-    const res = await api(`/api/ledger/parties/${currentStmtData.id}/settle?year=${encodeURIComponent(year)}`, {
-      method: "POST",
+    const due = Number(currentStmtData.summary?.balance_due || 0);
+    if (due <= 0.009) return;
+    openSensitiveConfirm({
+      kind: "settle",
+      id: currentStmtData.id,
+      title: "Mark Full Paid?",
+      sub: `Record full settlement of ${fmtINR(due)} for ${currentStmtData.party_name}?`,
+      danger: false,
     });
-    const d = await res.json();
-    if (d.settled) {
-      showToast("Full balance settled (Marked Paid)");
-      await openPartyLedger(currentStmtData.id);
-      loadLedger();
-    }
   }
 
   function onLedgerEntryPartyChange() {
@@ -3493,19 +3498,44 @@
     loadLedger();
   }
 
-  function confirmDeleteLedgerEntry(entryId, label) {
-    pendingDeleteTarget = { kind: "entry", id: entryId };
-    document.getElementById("ldTitle").textContent = "Delete Entry?";
-    document.getElementById("ldSub").textContent = label || "";
+  function openSensitiveConfirm({ kind, id = null, year = "", title = "Confirm?", sub = "", danger = true }) {
+    pendingDeleteTarget = { kind, id, year };
+    const titleEl = document.getElementById("ldTitle");
+    const yesBtn = document.getElementById("ldYesBtn");
+    titleEl.textContent = title;
+    titleEl.style.color = danger ? "var(--red)" : "#15803d";
+    document.getElementById("ldSub").textContent = sub;
+    if (yesBtn) {
+      yesBtn.classList.toggle("btn-danger", !!danger);
+      yesBtn.classList.toggle("btn-green", !danger);
+    }
     document.getElementById("ledgerDelModal").classList.remove("hidden");
+  }
+
+  function cancelLedgerConfirm() {
+    pendingDeleteTarget = null;
+    closeModal("ledgerDelModal");
+  }
+
+  function confirmDeleteLedgerEntry(entryId, label) {
+    openSensitiveConfirm({
+      kind: "entry",
+      id: entryId,
+      title: "Delete Entry?",
+      sub: label || "This ledger transaction will be permanently deleted.",
+      danger: true,
+    });
   }
 
   function confirmDeleteParty() {
     if (!currentStmtData) return;
-    pendingDeleteTarget = { kind: "party", id: currentStmtData.id };
-    document.getElementById("ldTitle").textContent = "Delete Party?";
-    document.getElementById("ldSub").textContent = `${currentStmtData.party_name} & all its ledger entries will be removed.`;
-    document.getElementById("ledgerDelModal").classList.remove("hidden");
+    openSensitiveConfirm({
+      kind: "party",
+      id: currentStmtData.id,
+      title: "Delete Party?",
+      sub: `${currentStmtData.party_name} & all its ledger entries will be permanently deleted.`,
+      danger: true,
+    });
   }
 
   async function executeLedgerDelete() {
@@ -3513,6 +3543,32 @@
     const tgt = pendingDeleteTarget;
     pendingDeleteTarget = null;
     closeModal("ledgerDelModal");
+
+    if (tgt.kind === "clean_year") {
+      const res = await api("/api/admin/year-cleanup", {
+        method: "POST",
+        body: JSON.stringify({ year: tgt.year }),
+      });
+      const data = await res.json();
+      document.getElementById("yeMsg").textContent = `Cleared ${data.deleted} records for ${tgt.year} (customer rates preserved).`;
+      showToast(`Cleared ${data.deleted} records for ${tgt.year}`);
+      loadData(true);
+      return;
+    }
+
+    if (tgt.kind === "settle") {
+      const year = document.getElementById("ledgerYearFilter").value;
+      const res = await api(`/api/ledger/parties/${tgt.id}/settle?year=${encodeURIComponent(year)}`, {
+        method: "POST",
+      });
+      const d = await res.json();
+      if (d.settled) {
+        showToast("Full balance settled (Marked Paid)");
+        await openPartyLedger(tgt.id);
+        loadLedger();
+      }
+      return;
+    }
 
     if (tgt.kind === "party") {
       const res = await api(`/api/ledger/parties/${tgt.id}`, { method: "DELETE" });
