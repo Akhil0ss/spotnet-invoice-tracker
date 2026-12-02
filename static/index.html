@@ -732,13 +732,40 @@
       body.printing-ledger #analyticsTab,
       body.printing-ledger .ledger-no-print { display: none !important; }
       body.printing-ledger #ledgerTab { display: block !important; }
-      body.printing-ledger .ledger-print-header { display: block !important; }
+      body.printing-ledger .ledger-print-header {
+        display: block !important;
+        margin-bottom: 5px !important;
+        padding-bottom: 3px !important;
+      }
+      body.printing-ledger .ledger-print-header h2 { margin: 0 0 1px !important; font-size: 13pt !important; line-height: 1.15 !important; }
       body.printing-ledger .ledger-wrap { border: none !important; box-shadow: none !important; overflow: visible !important; }
-      body.printing-ledger .ledger-wrap table { width: 100% !important; table-layout: auto !important; font-size: 8.5pt !important; border-collapse: collapse !important; }
+      body.printing-ledger .ledger-wrap table {
+        width: 100% !important;
+        table-layout: auto !important;
+        font-size: 8.5pt !important;
+        border-collapse: collapse !important;
+        border: 1px solid #666 !important;
+      }
+      body.printing-ledger .ledger-wrap thead { display: table-header-group; }
+      body.printing-ledger .ledger-wrap tr { page-break-inside: avoid; break-inside: avoid; }
       body.printing-ledger .ledger-wrap th,
-      body.printing-ledger .ledger-wrap td { border: 1px solid #444 !important; padding: 3px 5px !important; color: #000 !important; white-space: nowrap !important; }
+      body.printing-ledger .ledger-wrap td {
+        display: table-cell !important;
+        border: 1px solid #666 !important;
+        padding: 3.5px 6px !important;
+        white-space: nowrap !important;
+      }
+      body.printing-ledger .ledger-wrap th { background: #ffedd5 !important; color: #9a3412 !important; }
+      body.printing-ledger tr.ledger-row-due td { background: #fef2f2 !important; }
+      body.printing-ledger tr.ledger-row-part_paid td { background: #fffbeb !important; }
+      body.printing-ledger tr.ledger-row-settled td { background: #f0fdf4 !important; }
+      body.printing-ledger tr.ledger-row-advance td { background: #eff6ff !important; }
       body.printing-ledger .ledger-col-sr { display: table-cell !important; text-align: center !important; }
-      body.printing-ledger .ledger-wrap td:nth-child(2),
+      body.printing-ledger .ledger-wrap td:nth-child(2) {
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow: visible !important;
+      }
       body.printing-ledger .ledger-cust-name {
         max-width: none !important;
         width: auto !important;
@@ -747,8 +774,10 @@
         overflow: visible !important;
         text-overflow: clip !important;
         display: inline !important;
+        color: #111827 !important;
       }
-      body.printing-ledger .ledger-col-act { display: none !important; }
+      body.printing-ledger .ledger-wrap th.ledger-col-act,
+      body.printing-ledger .ledger-wrap td.ledger-col-act { display: none !important; }
       body.printing-ledger-stmt #appShell { display: none !important; }
       body.printing-ledger-stmt #ledgerStmtModal {
         display: block !important;
@@ -767,24 +796,46 @@
       }
       body.printing-ledger-stmt #stmtHeaderInfo {
         text-align: center !important;
-        border-bottom: 1.5px solid #000 !important;
-        padding-bottom: 6px !important;
-        margin-bottom: 8px !important;
+        border-bottom: 1.5px solid #333 !important;
+        padding-bottom: 4px !important;
+        margin-bottom: 6px !important;
       }
       body.printing-ledger-stmt #stmtHeaderInfo > div {
-        justify-content: center !important;
+        display: block !important;
+        text-align: center !important;
         margin: 0 !important;
       }
       body.printing-ledger-stmt #stmtHeaderInfo h2 {
+        display: block !important;
         width: 100%;
         text-align: center;
-        font-size: 14pt !important;
-        color: #000 !important;
+        font-size: 13.5pt !important;
+        line-height: 1.15 !important;
+        margin: 0 0 1px 0 !important;
+        color: #111827 !important;
+      }
+      body.printing-ledger-stmt #stmtHeaderInfo span {
+        display: block !important;
+        margin-top: 1px !important;
+        line-height: 1.2 !important;
       }
       body.printing-ledger-stmt .stmt-controls,
       body.printing-ledger-stmt .stmt-col-act { display: none !important; }
+      body.printing-ledger-stmt .stmt-table-wrap { border: none !important; border-radius: 0 !important; overflow: visible !important; }
+      body.printing-ledger-stmt .stmt-table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        border: 1px solid #666 !important;
+      }
+      body.printing-ledger-stmt .stmt-table thead { display: table-header-group; }
+      body.printing-ledger-stmt .stmt-table tr { page-break-inside: avoid; break-inside: avoid; }
       body.printing-ledger-stmt .stmt-table th,
-      body.printing-ledger-stmt .stmt-table td { border: 1px solid #444 !important; padding: 3px 6px !important; color: #000 !important; font-size: 8.5pt !important; }
+      body.printing-ledger-stmt .stmt-table td {
+        border: 1px solid #666 !important;
+        padding: 3.5px 6px !important;
+        font-size: 8.5pt !important;
+      }
+      body.printing-ledger-stmt .stmt-table th { background: #ffedd5 !important; color: #9a3412 !important; }
       body.printing-ledger-stmt .stmt-note-txt { max-width: none !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
     }
 
@@ -1101,8 +1152,8 @@
     }
     @media (max-width: 720px) {
       .ledger-filters { flex-wrap: wrap; gap: 5px; padding: 6px; }
-      #ledgerSearchInput { flex: 1 1 120px !important; min-width: 0 !important; font-size: 11px; padding: 5px 7px; }
-      #ledgerStatusFilter, #ledgerYearFilter, #ledgerMonthFilter { flex: 0 0 auto; min-width: 0; font-size: 11px; padding: 5px 4px; }
+      #ledgerSearchInput { flex: 1 1 100% !important; min-width: 0 !important; font-size: 11px; padding: 5px 7px; }
+      #ledgerStatusFilter, #ledgerYearFilter, #ledgerMonthFilter { flex: 1 1 0; min-width: 0; font-size: 11px; padding: 5px 4px; }
       .ledger-wrap th, .ledger-wrap td { padding: 7px 4px; font-size: 11px; white-space: nowrap; }
       .ledger-wrap th { font-size: 9.5px; letter-spacing: 0; }
       .ledger-col-sr { display: none; }
@@ -1385,7 +1436,6 @@
           <option value="11">Nov</option>
           <option value="12">Dec</option>
         </select>
-        <button type="button" class="btn btn-primary btn-sm" onclick="openLedgerEntryModal(null, 'payment')">➕ Entry / Pay</button>
       </div>
 
       <div id="ledgerMiniBar" class="ledger-mini-bar ledger-no-print">
@@ -3070,133 +3120,183 @@
     const pageW = rightX - leftX;
     const cx = 105;
 
-    let y = 14;
+    let y = 11;
     if (_waAssets.logo) {
-      doc.addImage(_waAssets.logo, "PNG", leftX, y, 16, 16);
+      doc.addImage(_waAssets.logo, "PNG", leftX, y, 14, 14);
     }
-    doc.setTextColor(0, 0, 0);
+    doc.setTextColor(154, 52, 18);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.5);
+    doc.setFontSize(8.5);
     doc.text(`${coName} — LEDGER PASSBOOK`, cx, y + 3, { align: "center" });
 
-    doc.setFontSize(15);
-    const titleLines = doc.splitTextToSize(String(data.party_name || "Party"), pageW - 40);
-    let ty = y + 9.5;
+    doc.setTextColor(17, 24, 39);
+    doc.setFontSize(14.5);
+    const titleLines = doc.splitTextToSize(String(data.party_name || "Party"), pageW - 36);
+    let ty = y + 8.5;
     titleLines.forEach((ln) => {
       doc.text(ln, cx, ty, { align: "center" });
-      ty += 6;
+      ty += 5.0;
     });
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(9.5);
-    doc.setTextColor(75, 75, 75);
+    doc.setFontSize(9);
+    doc.setTextColor(80, 80, 80);
     const meta = [data.year === "all" ? "All Time" : String(data.year || "All Time")];
     if (data.phone) meta.push(`Ph: ${data.phone}`);
     if (data.note) meta.push(String(data.note));
+    ty -= 0.8;
     doc.splitTextToSize(meta.join("  |  "), pageW - 20).forEach((ln) => {
       doc.text(ln, cx, ty, { align: "center" });
-      ty += 4.3;
+      ty += 3.6;
     });
-    y = Math.max(ty + 2, y + 18);
+    y = Math.max(ty + 0.5, y + 14.5);
 
-    doc.setDrawColor(40, 40, 40);
+    doc.setDrawColor(80, 60, 40);
     doc.setLineWidth(0.5);
     doc.line(leftX, y, rightX, y);
-    y += 5;
+    y += 3.5;
 
-    // 3-card Summary Strip
+    // Color-coded 3-card Summary Strip
     const boxW = (pageW - 6) / 3;
     const due = Number(s.balance_due || 0);
     const adv = Number(s.advance || 0);
     const kpis = [
-      { lbl: "Total Udhar", amt: Number(s.total_billed || 0), advTxt: "", clr: [17, 24, 39] },
-      { lbl: "Total Paid", amt: Number(s.total_paid || 0), advTxt: "", clr: [21, 128, 61] },
-      { lbl: adv > 0 ? "Advance Balance" : "Balance Due", amt: adv > 0 ? adv : due, advTxt: adv > 0 ? "+Adv " : "", clr: adv > 0 ? [29, 78, 216] : (due > 0 ? [185, 28, 28] : [21, 128, 61]) },
+      { lbl: "Total Udhar", amt: Number(s.total_billed || 0), fill: [255, 247, 237], brd: [251, 146, 60], clr: [17, 24, 39] },
+      { lbl: "Total Paid", amt: Number(s.total_paid || 0), fill: [236, 253, 245], brd: [134, 239, 172], clr: [21, 128, 61] },
+      {
+        lbl: adv > 0 ? "Advance Balance" : "Balance Due",
+        amt: adv > 0 ? adv : due,
+        fill: adv > 0 ? [239, 246, 255] : (due > 0 ? [254, 242, 242] : [236, 253, 245]),
+        brd: adv > 0 ? [147, 197, 253] : (due > 0 ? [252, 165, 165] : [134, 239, 172]),
+        clr: adv > 0 ? [29, 78, 216] : (due > 0 ? [185, 28, 28] : [21, 128, 61]),
+      },
     ];
     kpis.forEach((k, idx) => {
       const bx = leftX + idx * (boxW + 3);
-      doc.setDrawColor(210, 180, 140);
-      doc.setFillColor(255, 251, 235);
-      doc.rect(bx, y, boxW, 14, "FD");
-      doc.setTextColor(100, 80, 60);
+      doc.setDrawColor(...k.brd);
+      doc.setFillColor(...k.fill);
+      doc.setLineWidth(0.4);
+      doc.rect(bx, y, boxW, 13, "FD");
+      doc.setTextColor(85, 65, 45);
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(8.5);
-      doc.text(k.lbl, bx + boxW / 2, y + 4.8, { align: "center" });
+      doc.setFontSize(8.2);
+      doc.text(k.lbl, bx + boxW / 2, y + 4.4, { align: "center" });
       doc.setTextColor(...k.clr);
-      _drawInrRight(doc, bx + boxW - 5, y + 11.2, k.amt, 11, true);
+      doc.setFontSize(11);
+      const amtStr = Number(k.amt || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+      const tw = doc.getTextWidth(amtStr);
+      const gh = 11 * 0.352778 * 0.72;
+      const gw = _waAssets.rupeeBold ? gh * _waAssets.rupeeBold.aspect : 0;
+      const rightEdge = gw ? (bx + boxW / 2 + (tw + gw + 0.6) / 2) : (bx + boxW / 2);
+      if (gw) _drawInrRight(doc, rightEdge, y + 10.5, k.amt, 11, true);
+      else doc.text(`Rs.${amtStr}`, bx + boxW / 2, y + 10.5, { align: "center" });
     });
-    y += 19;
+    y += 16.5;
 
-    // Transaction Table Header
-    const colDateW = 24;
+    // Transaction Table with Crisp Horizontal + Vertical Column Dividers
+    const colDateW = 23;
     const colTypeW = 16;
-    const colAmtW = 28;
+    const colAmtW = 30;
     const colBalW = 30;
     const colNoteW = pageW - colDateW - colTypeW - colAmtW - colBalW;
     const xType = leftX + colDateW;
     const xNote = xType + colTypeW;
-    const xAmtR = xNote + colNoteW + colAmtW - 2;
-    const xBalR = rightX - 2;
+    const xAmt = xNote + colNoteW;
+    const xBal = xAmt + colAmtW;
+    const xAmtR = xBal - 2.2;
+    const xBalR = rightX - 2.2;
+
+    const drawColLines = (yTop, yBot) => {
+      doc.setDrawColor(130, 120, 110);
+      doc.setLineWidth(0.32);
+      [xType, xNote, xAmt, xBal].forEach((xv) => doc.line(xv, yTop, xv, yBot));
+    };
 
     const drawTableHeader = () => {
       doc.setFillColor(255, 237, 213);
       doc.setDrawColor(120, 90, 60);
-      doc.setLineWidth(0.35);
-      doc.rect(leftX, y, pageW, 7.5, "FD");
-      doc.setTextColor(120, 40, 10);
+      doc.setLineWidth(0.4);
+      doc.rect(leftX, y, pageW, 7.2, "FD");
+      drawColLines(y, y + 7.2);
+      doc.setTextColor(154, 52, 18);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
-      doc.text("Date", leftX + 2, y + 5.1);
-      doc.text("Type", xType + 2, y + 5.1);
-      doc.text("Mode / Note", xNote + 2, y + 5.1);
-      doc.text("Amount", xAmtR, y + 5.1, { align: "right" });
-      doc.text("Balance", xBalR, y + 5.1, { align: "right" });
-      y += 7.5;
+      doc.text("Date", leftX + 2, y + 4.9);
+      doc.text("Type", xType + colTypeW / 2, y + 4.9, { align: "center" });
+      doc.text("Mode / Note", xNote + 2, y + 4.9);
+      doc.text("Amount", xAmtR, y + 4.9, { align: "right" });
+      doc.text("Balance", xBalR, y + 4.9, { align: "right" });
+      y += 7.2;
     };
 
     drawTableHeader();
     if (!items.length) {
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(130, 120, 110);
+      doc.rect(leftX, y, pageW, 10, "FD");
       doc.setTextColor(100, 100, 100);
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(9.5);
-      doc.text("No transactions in this period.", cx, y + 7, { align: "center" });
-      y += 12;
+      doc.setFontSize(9.2);
+      doc.text("No transactions in this period.", cx, y + 6.4, { align: "center" });
+      y += 10;
     } else {
-      items.forEach((it, idx) => {
-        if (y > 272) {
+      items.forEach((it) => {
+        const isDue = it.entry_type === "due";
+        const isDisc = it.entry_type === "discount";
+        const typeTxt = isDue ? "DUE" : (isDisc ? "DISC" : "PAID");
+        const descRaw = `${it.mode || "Cash"}${it.note ? " - " + it.note : ""}`;
+        const descLines = doc.splitTextToSize(descRaw, colNoteW - 4);
+        const rowH = Math.max(7.0, descLines.length * 4.1 + 2.7);
+
+        if (y + rowH > 274) {
           doc.addPage();
           y = 14;
           drawTableHeader();
         }
-        const isDue = it.entry_type === "due";
-        const typeTxt = isDue ? "DUE" : (it.entry_type === "discount" ? "DISC" : "PAID");
-        const descRaw = `${it.mode || "Cash"}${it.note ? " - " + it.note : ""}`;
-        const descLines = doc.splitTextToSize(descRaw, colNoteW - 4);
-        const rowH = Math.max(6.8, descLines.length * 4.2 + 2.6);
 
-        doc.setFillColor(isDue ? 255 : 249, isDue ? 250 : 254, isDue ? 249 : 251);
-        doc.setDrawColor(230, 215, 200);
+        const fillRgb = isDue ? [254, 242, 242] : (isDisc ? [238, 242, 255] : [236, 253, 245]);
+        const accentRgb = isDue ? [185, 28, 28] : (isDisc ? [55, 48, 163] : [21, 128, 61]);
+        const pillBg = isDue ? [254, 202, 202] : (isDisc ? [199, 210, 254] : [187, 247, 208]);
+
+        doc.setFillColor(...fillRgb);
+        doc.setDrawColor(130, 120, 110);
+        doc.setLineWidth(0.32);
         doc.rect(leftX, y, pageW, rowH, "FD");
+        drawColLines(y, y + rowH);
 
         doc.setTextColor(30, 30, 30);
         doc.setFont("helvetica", "normal");
-        doc.setFontSize(8.5);
+        doc.setFontSize(8.3);
         doc.text(_fmtShortDate(it.date), leftX + 2, y + 4.7);
 
+        // Color pill inside Type column
+        doc.setFillColor(...pillBg);
+        doc.roundedRect(xType + 1.8, y + 1.5, colTypeW - 3.6, 4.2, 0.8, 0.8, "F");
         doc.setFont("helvetica", "bold");
-        doc.setTextColor(isDue ? 185 : 21, isDue ? 28 : 128, isDue ? 28 : 61);
-        doc.text(typeTxt, xType + 2, y + 4.7);
+        doc.setFontSize(7.2);
+        doc.setTextColor(...accentRgb);
+        doc.text(typeTxt, xType + colTypeW / 2, y + 4.5, { align: "center" });
 
         doc.setFont("helvetica", "normal");
-        doc.setTextColor(40, 40, 40);
-        descLines.forEach((ln, li) => doc.text(ln, xNote + 2, y + 4.7 + li * 4.1));
+        doc.setFontSize(8.4);
+        doc.setTextColor(35, 35, 35);
+        descLines.forEach((ln, li) => doc.text(ln, xNote + 2, y + 4.7 + li * 4.0));
 
-        doc.setTextColor(isDue ? 185 : 21, isDue ? 28 : 128, isDue ? 28 : 61);
-        _drawInrRight(doc, xAmtR, y + 4.7, isDue ? Number(it.debit || 0) : Number(it.credit || 0), 8.8, true);
+        const amtVal = isDue ? Number(it.debit || 0) : Number(it.credit || 0);
+        const amtStr = amtVal.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.6);
+        doc.setTextColor(...accentRgb);
+        const numW = doc.getTextWidth(amtStr);
+        const gH = 8.6 * 0.352778 * 0.72;
+        const gW = _waAssets.rupeeBold ? gH * _waAssets.rupeeBold.aspect : 0;
+        const signStr = isDue ? "+" : "-";
+        doc.text(signStr, xAmtR - numW - (gW ? gW + 0.75 : doc.getTextWidth("Rs.")), y + 4.7, { align: "right" });
+        _drawInrRight(doc, xAmtR, y + 4.7, amtVal, 8.6, true);
 
         const rb = Number(it.running_balance || 0);
-        doc.setTextColor(rb < 0 ? 29 : 17, rb < 0 ? 78 : 24, rb < 0 ? 216 : 39);
-        _drawInrRight(doc, xBalR, y + 4.7, Math.abs(rb), 8.8, true);
+        doc.setTextColor(rb < 0 ? 29 : (rb <= 0.009 ? 21 : 17), rb < 0 ? 78 : (rb <= 0.009 ? 128 : 24), rb < 0 ? 216 : (rb <= 0.009 ? 61 : 39));
+        _drawInrRight(doc, xBalR, y + 4.7, Math.abs(rb), 8.6, true);
         y += rowH;
       });
     }
@@ -3204,7 +3304,7 @@
     y += 5;
     if (y > 282) { doc.addPage(); y = 16; }
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.3);
     doc.setTextColor(90, 90, 90);
     doc.text(`${coName}  |  Contact: 9120909501  |  Computer generated ledger statement`, cx, y, { align: "center" });
     return doc.output("blob");
@@ -3500,7 +3600,7 @@
       tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px 12px;font-weight:600;">No ledger parties found. Tap <strong>➕ Add</strong> at the top to add a Party.</td></tr>';
     } else {
       tbody.innerHTML = visible.map((r, idx) => `
-        <tr>
+        <tr class="ledger-row-${escapeHtml(r.status || 'due')}">
           <td class="ledger-col-sr">${startIdx + idx + 1}</td>
           <td onclick="openPartyLedger(${r.id})" style="cursor:pointer;">
             <span class="ledger-cust-name" title="${escapeHtml(r.party_name)} (Tap to open passbook)">${escapeHtml(r.party_name)}</span>
@@ -3642,7 +3742,7 @@
         const balColor = it.running_balance < 0 ? "#1d4ed8" : (it.running_balance <= 0.009 ? "#15803d" : "var(--text)");
         const modeStr = escapeHtml(it.mode || "Cash");
         const noteHtml = it.note ? `<span class="stmt-note-txt" title="${escapeHtml(it.note)}">• ${escapeHtml(it.note)}</span>` : "";
-        const rowBg = isDue ? "background:#fffaf9;" : "background:#f9fefb;";
+        const rowBg = isDue ? "background:#fef2f2;" : (isDisc ? "background:#eef2ff;" : "background:#ecfdf5;");
         return `
           <tr style="${rowBg}">
             <td>${escapeHtml(_fmtShortDate(it.date))}</td>
