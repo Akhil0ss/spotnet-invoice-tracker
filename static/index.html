@@ -1030,7 +1030,13 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .stmt-row-acts { display: inline-grid; grid-template-columns: repeat(2, 26px); gap: 4px; align-items: center; }
+    .stmt-col-act {
+      width: 1%;
+      text-align: right !important;
+      padding-right: 6px !important;
+      white-space: nowrap;
+    }
+    .stmt-row-acts { display: inline-grid; grid-template-columns: repeat(2, 26px); gap: 4px; align-items: center; justify-content: end; }
     .stmt-row-acts .btn-sm { width: 100%; height: 25px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
     .ledger-mini-bar {
       display: flex;
@@ -1522,7 +1528,7 @@
               <th>Entry Details</th>
               <th style="text-align:right;">Amount</th>
               <th style="text-align:right;">Bal.</th>
-              <th class="stmt-col-act" style="text-align:center;">Act</th>
+              <th class="stmt-col-act" style="text-align:right;">Act</th>
             </tr>
           </thead>
           <tbody id="stmtBody"></tbody>
@@ -3361,7 +3367,7 @@
           </td>
           <td style="text-align:right;font-weight:700;color:${amtColor};">${amtSigned}</td>
           <td style="text-align:right;font-weight:700;color:${balColor};">${bal}</td>
-          <td class="stmt-col-act" style="text-align:center;">
+          <td class="stmt-col-act" style="text-align:right;">
             <span class="stmt-row-acts">
               <button type="button" class="btn btn-sm" title="Edit Entry" onclick="openEditLedgerEntry(${it.id})">✏️</button>
               <button type="button" class="btn btn-danger btn-sm" title="Delete Entry" onclick="confirmDeleteLedgerEntry(${it.id}, '${escapeHtml(it.title)} — ${fmtINR(it.amount)}')">🗑</button>
