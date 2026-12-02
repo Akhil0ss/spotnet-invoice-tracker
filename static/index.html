@@ -1508,10 +1508,7 @@
       if (data.analytics) updatePrintHeader(data.month, data.analytics);
       renderRows(data.rows || [], 0);
       setLoading(false);
-      setTimeout(() => {
-        window.print();
-        renderTable();
-      }, 60);
+      _runPrintWithCleanup(() => renderTable(), 60);
     } catch (_) {
       setLoading(false);
     }
@@ -1617,10 +1614,7 @@
       });
       renderRows(yearRows, 0);
       setLoading(false);
-      setTimeout(() => {
-        window.print();
-        renderTable();
-      }, 80);
+      _runPrintWithCleanup(() => renderTable(), 80);
     } catch (_) {
       setLoading(false);
     }
@@ -1911,12 +1905,28 @@
     document.getElementById("billSheetWrap").classList.remove("hidden");
   }
 
-  function printSingleBill() {
-    document.body.classList.add("printing-bill");
+  function _runPrintWithCleanup(afterFn, delayMs = 60) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.printPage === "function") {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        afterFn();
+      };
+      window.addEventListener("afterprint", finish, { once: true });
+      setTimeout(() => { window.AndroidBridge.printPage(); }, delayMs);
+      setTimeout(finish, 120000);
+      return;
+    }
     setTimeout(() => {
       window.print();
-      document.body.classList.remove("printing-bill");
-    }, 60);
+      afterFn();
+    }, delayMs);
+  }
+
+  function printSingleBill() {
+    document.body.classList.add("printing-bill");
+    _runPrintWithCleanup(() => document.body.classList.remove("printing-bill"), 60);
   }
 
   const _waAssets = { logo: null, rupee: null, rupeeBold: null, oplus: null };
@@ -2308,6 +2318,17 @@
     const filename = `SpotNet_${billTag}_${safeUser}.pdf`;
     const waText = buildWhatsAppMessage(inv);
     const waPhone = normalizeWaPhone(inv.bill_phone);
+
+    if (window.AndroidBridge && typeof window.AndroidBridge.sharePdfAndText === "function") {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const b64 = String(reader.result || "").split(",")[1] || "";
+        if (b64) window.AndroidBridge.sharePdfAndText(b64, filename, waText, waPhone);
+      };
+      reader.readAsDataURL(blob);
+      return;
+    }
+
     const isMobile = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
 
     if (isMobile && typeof File !== "undefined" && navigator.canShare) {
