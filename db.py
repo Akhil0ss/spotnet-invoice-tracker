@@ -783,29 +783,39 @@ def _compute_party_totals(party_entries: list[dict[str, Any]]) -> dict[str, Any]
     }
 
 
+def _fetch_ledger_entries(db: _ConnWrap, party_id: int | None = None, year: str = "", month: str = "") -> list[dict[str, Any]]:
+    mo = month.strip()[:7]
+    yr = year.strip()[:4]
+    clauses = ["party_id = ?" if party_id is not None else "party_id IS NOT NULL"]
+    params: list[Any] = [party_id] if party_id is not None else []
+    if mo:
+        clauses.append("substr(entry_date, 1, 7) = ?")
+        params.append(mo)
+    elif yr:
+        clauses.append("substr(entry_date, 1, 4) = ?")
+        params.append(yr)
+    where_sql = " AND ".join(clauses)
+    return db.fetchall(
+        "SELECT id, party_id, entry_date, entry_type, amount, payment_mode, note, created_at "
+        f"FROM ledger_entries WHERE {where_sql} ORDER BY entry_date ASC, id ASC",
+        tuple(params),
+    )
+
+
 def get_ledger_overview(
     year: str = "",
+    month: str = "",
     search: str = "",
     status: str = "all",
 ) -> dict[str, Any]:
     ensure_init()
-    yr = year.strip()
+    mo = month.strip()[:7]
+    yr = year.strip()[:4]
     with get_conn() as db:
         parties = db.fetchall(
             "SELECT id, party_name, phone, note, created_at FROM ledger_parties ORDER BY id ASC"
         )
-        if yr:
-            entries = db.fetchall(
-                "SELECT id, party_id, entry_date, entry_type, amount, payment_mode, note, created_at "
-                "FROM ledger_entries WHERE party_id IS NOT NULL AND substr(entry_date, 1, 4) = ? "
-                "ORDER BY entry_date ASC, id ASC",
-                (yr,),
-            )
-        else:
-            entries = db.fetchall(
-                "SELECT id, party_id, entry_date, entry_type, amount, payment_mode, note, created_at "
-                "FROM ledger_entries WHERE party_id IS NOT NULL ORDER BY entry_date ASC, id ASC"
-            )
+        entries = _fetch_ledger_entries(db, party_id=None, year=yr, month=mo)
 
     ents_by_p: dict[int, list[dict[str, Any]]] = {}
     mode_map: dict[str, dict[str, Any]] = {}
@@ -830,10 +840,14 @@ def get_ledger_overview(
             md["amount"] = round(md["amount"] + amt, 2)
             md["count"] += 1
 
+    period_filtered = bool(mo or yr)
     rows_all: list[dict[str, Any]] = []
     for p in parties:
         pid = int(p["id"])
-        calc = _compute_party_totals(ents_by_p.get(pid, []))
+        p_ents = ents_by_p.get(pid, [])
+        if period_filtered and not p_ents:
+            continue
+        calc = _compute_party_totals(p_ents)
         rows_all.append(
             {
                 "id": pid,
@@ -899,7 +913,8 @@ def get_ledger_overview(
 
     filtered.sort(key=lambda r: (-r["balance_due"], r["party_name"].lower()))
     return {
-        "year": yr or "all",
+        "year": mo or yr or "all",
+        "month": mo,
         "summary": summary,
         "mode_breakdown": mode_breakdown,
         "monthly_trend": monthly_trend,
@@ -975,9 +990,10 @@ def delete_ledger_party(party_id: int) -> bool:
         return cur.rowcount > 0
 
 
-def get_party_ledger(party_id: int, year: str = "") -> dict[str, Any] | None:
+def get_party_ledger(party_id: int, year: str = "", month: str = "") -> dict[str, Any] | None:
     ensure_init()
-    yr = year.strip()
+    mo = month.strip()[:7]
+    yr = year.strip()[:4]
     with get_conn() as db:
         party = db.fetchone(
             "SELECT id, party_name, phone, note, created_at FROM ledger_parties WHERE id = ?",
@@ -985,19 +1001,7 @@ def get_party_ledger(party_id: int, year: str = "") -> dict[str, Any] | None:
         )
         if not party:
             return None
-        if yr:
-            entries = db.fetchall(
-                "SELECT id, party_id, entry_date, entry_type, amount, payment_mode, note, created_at "
-                "FROM ledger_entries WHERE party_id = ? AND substr(entry_date, 1, 4) = ? "
-                "ORDER BY entry_date ASC, id ASC",
-                (party_id, yr),
-            )
-        else:
-            entries = db.fetchall(
-                "SELECT id, party_id, entry_date, entry_type, amount, payment_mode, note, created_at "
-                "FROM ledger_entries WHERE party_id = ? ORDER BY entry_date ASC, id ASC",
-                (party_id,),
-            )
+        entries = _fetch_ledger_entries(db, party_id=party_id, year=yr, month=mo)
 
     calc = _compute_party_totals(entries)
     items: list[dict[str, Any]] = []
@@ -1035,7 +1039,8 @@ def get_party_ledger(party_id: int, year: str = "") -> dict[str, Any] | None:
         "party_name": party["party_name"],
         "phone": party["phone"],
         "note": party["note"],
-        "year": yr or "all",
+        "year": mo or yr or "all",
+        "month": mo,
         "summary": calc,
         "items": items,
     }
@@ -1123,9 +1128,9 @@ def delete_ledger_entry(entry_id: int) -> bool:
 
 
 def settle_party_balance(
-    party_id: int, year: str = "", payment_mode: str = "Cash", note: str = "Full settlement"
+    party_id: int, year: str = "", month: str = "", payment_mode: str = "Cash", note: str = "Full settlement"
 ) -> dict[str, Any] | None:
-    ledger = get_party_ledger(party_id, year=year)
+    ledger = get_party_ledger(party_id, year=year, month=month)
     if not ledger:
         return None
     due = float(ledger["summary"]["balance_due"] or 0.0)

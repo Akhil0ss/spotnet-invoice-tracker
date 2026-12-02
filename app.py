@@ -583,8 +583,8 @@ class LedgerEntryUpdateRequest(BaseModel):
 
 
 @app.get("/api/ledger", dependencies=[Depends(require_auth)])
-def get_ledger(year: str = "", search: str = "", status: str = "all") -> dict[str, Any]:
-    return db.get_ledger_overview(year=year, search=search, status=status)
+def get_ledger(year: str = "", month: str = "", search: str = "", status: str = "all") -> dict[str, Any]:
+    return db.get_ledger_overview(year=year, month=month, search=search, status=status)
 
 
 @app.post("/api/ledger/parties", dependencies=[Depends(require_auth)])
@@ -626,8 +626,8 @@ def remove_ledger_party(party_id: int) -> dict[str, Any]:
 
 
 @app.get("/api/ledger/parties/{party_id}", dependencies=[Depends(require_auth)])
-def get_party_statement(party_id: int, year: str = "") -> dict[str, Any]:
-    stmt = db.get_party_ledger(party_id=party_id, year=year)
+def get_party_statement(party_id: int, year: str = "", month: str = "") -> dict[str, Any]:
+    stmt = db.get_party_ledger(party_id=party_id, year=year, month=month)
     if not stmt:
         raise HTTPException(status_code=404, detail="Party not found")
     return stmt
@@ -675,8 +675,8 @@ def remove_ledger_entry(entry_id: int) -> dict[str, Any]:
 
 
 @app.post("/api/ledger/parties/{party_id}/settle", dependencies=[Depends(require_auth)])
-def settle_party(party_id: int, year: str = "") -> dict[str, Any]:
-    entry = db.settle_party_balance(party_id=party_id, year=year)
+def settle_party(party_id: int, year: str = "", month: str = "") -> dict[str, Any]:
+    entry = db.settle_party_balance(party_id=party_id, year=year, month=month)
     return {"ok": True, "settled": entry is not None, "entry": entry}
 
 

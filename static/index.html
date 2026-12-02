@@ -650,8 +650,22 @@
       }
       .table-wrap th { background: #eee !important; font-size: 8pt !important; }
       .table-wrap tr { page-break-inside: avoid; }
-      .table-wrap th:nth-child(2), .table-wrap td:nth-child(2) { width: 10%; text-align: center; }
-      .table-wrap th:nth-child(3), .table-wrap td:nth-child(3) { width: 34%; }
+      .table-wrap th:nth-child(2), .table-wrap td:nth-child(2) { width: 9%; text-align: center; }
+      .table-wrap th:nth-child(3), .table-wrap td:nth-child(3) {
+        width: 35%;
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+      }
+      .uname-txt {
+        max-width: none !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        display: inline !important;
+      }
       .table-wrap th:nth-child(4), .table-wrap td:nth-child(4) { width: 22%; }
       .table-wrap th:nth-child(5), .table-wrap td:nth-child(5) { width: 18%; }
       .table-wrap th:nth-child(6), .table-wrap td:nth-child(6) { width: 16%; text-align: center; }
@@ -708,6 +722,8 @@
       body.printing-bill .bill-footer { padding: 9px 12px !important; font-size: 12.75pt !important; line-height: 1.3 !important; }
       body.printing-bill .bill-footer div[style*="margin:8px"] { margin: 12px 0 !important; }
       body.printing-bill .bill-footer div[style*="margin-top:8px"] { margin-top: 12px !important; }
+      body.printing-analytics .print-header,
+      body.printing-ledger .print-header { display: none !important; }
       body.printing-analytics #invoicesTab,
       body.printing-analytics #ledgerTab { display: none !important; }
       body.printing-analytics #analyticsTab { display: block !important; }
@@ -718,9 +734,20 @@
       body.printing-ledger #ledgerTab { display: block !important; }
       body.printing-ledger .ledger-print-header { display: block !important; }
       body.printing-ledger .ledger-wrap { border: none !important; box-shadow: none !important; overflow: visible !important; }
-      body.printing-ledger .ledger-wrap table { width: 100% !important; font-size: 8.5pt !important; border-collapse: collapse !important; }
+      body.printing-ledger .ledger-wrap table { width: 100% !important; table-layout: auto !important; font-size: 8.5pt !important; border-collapse: collapse !important; }
       body.printing-ledger .ledger-wrap th,
-      body.printing-ledger .ledger-wrap td { border: 1px solid #444 !important; padding: 3px 5px !important; color: #000 !important; }
+      body.printing-ledger .ledger-wrap td { border: 1px solid #444 !important; padding: 3px 5px !important; color: #000 !important; white-space: nowrap !important; }
+      body.printing-ledger .ledger-col-sr { display: table-cell !important; text-align: center !important; }
+      body.printing-ledger .ledger-wrap td:nth-child(2),
+      body.printing-ledger .ledger-cust-name {
+        max-width: none !important;
+        width: auto !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        display: inline !important;
+      }
       body.printing-ledger .ledger-col-act { display: none !important; }
       body.printing-ledger-stmt #appShell { display: none !important; }
       body.printing-ledger-stmt #ledgerStmtModal {
@@ -738,10 +765,27 @@
         overflow: visible !important;
         padding: 0 !important;
       }
+      body.printing-ledger-stmt #stmtHeaderInfo {
+        text-align: center !important;
+        border-bottom: 1.5px solid #000 !important;
+        padding-bottom: 6px !important;
+        margin-bottom: 8px !important;
+      }
+      body.printing-ledger-stmt #stmtHeaderInfo > div {
+        justify-content: center !important;
+        margin: 0 !important;
+      }
+      body.printing-ledger-stmt #stmtHeaderInfo h2 {
+        width: 100%;
+        text-align: center;
+        font-size: 14pt !important;
+        color: #000 !important;
+      }
       body.printing-ledger-stmt .stmt-controls,
       body.printing-ledger-stmt .stmt-col-act { display: none !important; }
       body.printing-ledger-stmt .stmt-table th,
       body.printing-ledger-stmt .stmt-table td { border: 1px solid #444 !important; padding: 3px 6px !important; color: #000 !important; font-size: 8.5pt !important; }
+      body.printing-ledger-stmt .stmt-note-txt { max-width: none !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
     }
 
     /* SpotNet Bill Invoice Sheet (matching Bill_3_Oct-Nov.pdf) */
@@ -888,10 +932,10 @@
       font-weight: 700;
       color: var(--text);
       display: inline-block;
-      max-width: 240px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      max-width: none;
+      white-space: normal;
+      word-break: break-word;
+      line-height: 1.25;
       vertical-align: middle;
       cursor: pointer;
     }
@@ -900,9 +944,12 @@
     .ledger-col-act {
       width: 1%;
       text-align: right !important;
+      padding-left: 12px !important;
       padding-right: 8px !important;
       white-space: nowrap;
     }
+    .ledger-act-th-wrap { display: inline-block; width: 110px; text-align: center; }
+    .stmt-act-th-wrap { display: inline-block; width: 56px; text-align: center; }
     .ledger-act-btns {
       display: inline-grid;
       grid-template-columns: repeat(2, 52px);
@@ -1054,13 +1101,16 @@
     }
     @media (max-width: 720px) {
       .ledger-filters { flex-wrap: wrap; gap: 5px; padding: 6px; }
-      #ledgerSearchInput { flex: 1 1 130px !important; min-width: 0 !important; font-size: 11px; padding: 5px 7px; }
-      #ledgerStatusFilter, #ledgerYearFilter { flex: 0 0 auto; min-width: 0; font-size: 11px; padding: 5px 4px; }
+      #ledgerSearchInput { flex: 1 1 120px !important; min-width: 0 !important; font-size: 11px; padding: 5px 7px; }
+      #ledgerStatusFilter, #ledgerYearFilter, #ledgerMonthFilter { flex: 0 0 auto; min-width: 0; font-size: 11px; padding: 5px 4px; }
       .ledger-wrap th, .ledger-wrap td { padding: 7px 4px; font-size: 11px; white-space: nowrap; }
       .ledger-wrap th { font-size: 9.5px; letter-spacing: 0; }
       .ledger-col-sr { display: none; }
-      .ledger-cust-name { max-width: 118px; font-size: 11px; }
+      .ledger-cust-name { max-width: none; white-space: normal; word-break: break-word; font-size: 11px; line-height: 1.25; }
       .ledger-amt { font-size: 11px; }
+      .ledger-col-act { padding-left: 9px !important; padding-right: 6px !important; }
+      .ledger-act-th-wrap { width: 73px; }
+      .stmt-act-th-wrap { width: 46px; }
       .ledger-act-btns { grid-template-columns: repeat(2, 34px); gap: 5px; }
       .ledger-act-btns .btn-sm { height: 27px; font-size: 11px; }
       .ledger-pay-lbl { display: none; }
@@ -1286,12 +1336,14 @@
           <div id="laStatusChips" class="la-chip-grid"></div>
         </div>
         <div class="panel">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;margin-bottom:8px;">
-            <span>Top Pending Dues</span>
-            <span id="laDiscountNote" style="font-size:11px;color:var(--muted);font-weight:600;"></span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <span style="font-size:12.5px;font-weight:700;">Top Pending Dues</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <span id="laModePills" class="la-mode-pills" style="margin-top:0;"></span>
+              <span id="laDiscountNote" style="font-size:11px;color:var(--muted);font-weight:600;"></span>
+            </span>
           </div>
           <div id="laTopPending"></div>
-          <div id="laModePills" class="la-mode-pills"></div>
         </div>
       </div>
     </div>
@@ -1318,6 +1370,21 @@
           <option value="2026">2026</option>
           <option value="2025">2025</option>
         </select>
+        <select id="ledgerMonthFilter" class="select" title="Filter by Month">
+          <option value="" selected>All Months</option>
+          <option value="01">Jan</option>
+          <option value="02">Feb</option>
+          <option value="03">Mar</option>
+          <option value="04">Apr</option>
+          <option value="05">May</option>
+          <option value="06">Jun</option>
+          <option value="07">Jul</option>
+          <option value="08">Aug</option>
+          <option value="09">Sep</option>
+          <option value="10">Oct</option>
+          <option value="11">Nov</option>
+          <option value="12">Dec</option>
+        </select>
         <button type="button" class="btn btn-primary btn-sm" onclick="openLedgerEntryModal(null, 'payment')">➕ Entry / Pay</button>
       </div>
 
@@ -1335,11 +1402,20 @@
               <th style="text-align:right;">Total</th>
               <th style="text-align:right;">Paid</th>
               <th style="text-align:right;">Due</th>
-              <th class="ledger-col-act" style="text-align:right;"><span class="th-full">Actions</span><span class="th-short">Act</span></th>
+              <th class="ledger-col-act" style="text-align:right;"><span class="ledger-act-th-wrap"><span class="th-full">Actions</span><span class="th-short">Act</span></span></th>
             </tr>
           </thead>
           <tbody id="ledgerBody"></tbody>
         </table>
+      </div>
+
+      <div id="ledgerPagination" class="pagination ledger-no-print">
+        <div id="ledgerPageInfo">Showing 0–0 of 0</div>
+        <div class="page-btns">
+          <button id="ledgerPrevBtn" class="btn btn-sm" onclick="changeLedgerPage(-1)">← Prev</button>
+          <span id="ledgerPageNumLabel">Page 1 / 1</span>
+          <button id="ledgerNextBtn" class="btn btn-sm" onclick="changeLedgerPage(1)">Next →</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1470,12 +1546,12 @@
     </div>
   </div>
 
-  <!-- PDF Scope Modal (Current Month vs All Months) -->
+  <!-- PDF Scope Modal (Current Month vs All Months — Invoices & Ledger) -->
   <div id="pdfScopeModal" class="modal-backdrop hidden no-print">
     <div class="modal modal-square" style="max-width:290px;">
       <button class="modal-close" title="Close" onclick="closeModal('pdfScopeModal')">✕</button>
-      <h2 style="margin:0 0 8px 0;font-size:16px;">🖨 Save / Print PDF</h2>
-      <p style="font-size:12px;color:var(--muted);margin:0 0 14px;">Which PDF report do you want?</p>
+      <h2 id="psTitle" style="margin:0 0 8px 0;font-size:16px;">🖨 Save / Print PDF</h2>
+      <p id="psSub" style="font-size:12px;color:var(--muted);margin:0 0 14px;">Which PDF report do you want?</p>
       <div style="display:flex;flex-direction:column;gap:8px;">
         <button type="button" class="btn" style="padding:9px;" onclick="confirmPdfScope('current')">Current Month (<span id="psMonthLbl"></span>)</button>
         <button type="button" class="btn btn-primary" style="padding:9px;" onclick="confirmPdfScope('all')">All Months (<span id="psYearLbl"></span>)</button>
@@ -1528,11 +1604,19 @@
               <th>Entry Details</th>
               <th style="text-align:right;">Amount</th>
               <th style="text-align:right;">Bal.</th>
-              <th class="stmt-col-act" style="text-align:right;">Act</th>
+              <th class="stmt-col-act" style="text-align:right;"><span class="stmt-act-th-wrap">Act</span></th>
             </tr>
           </thead>
           <tbody id="stmtBody"></tbody>
         </table>
+      </div>
+      <div id="stmtPagination" class="pagination stmt-controls">
+        <div id="stmtPageInfo">Showing 0–0 of 0</div>
+        <div class="page-btns">
+          <button id="stmtPrevBtn" class="btn btn-sm" onclick="changeStmtPage(-1)">← Prev</button>
+          <span id="stmtPageNumLabel">Page 1 / 1</span>
+          <button id="stmtNextBtn" class="btn btn-sm" onclick="changeStmtPage(1)">Next →</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1747,10 +1831,6 @@
   }
 
   function handleTopbarPdf() {
-    if (activeTab === "ledger") {
-      printLedgerList();
-      return;
-    }
     if (activeTab === "analytics") {
       printAnalyticsReport();
       return;
@@ -2174,18 +2254,31 @@
   }
 
   function openPdfScopeModal() {
+    const titleEl = document.getElementById("psTitle");
+    const subEl = document.getElementById("psSub");
     if (activeTab === "ledger") {
-      printLedgerList();
-      return;
+      const p = getLedgerPeriodParams();
+      const effMonth = p.month || currentMonth || new Date().toISOString().slice(0, 7);
+      if (titleEl) titleEl.textContent = "🖨 Ledger PDF Report";
+      if (subEl) subEl.textContent = "Download Current Month or Full Ledger?";
+      document.getElementById("psMonthLbl").textContent = effMonth;
+      document.getElementById("psYearLbl").textContent = "All Entries";
+    } else {
+      const yr = (currentMonth || "").slice(0, 4) || String(new Date().getFullYear());
+      if (titleEl) titleEl.textContent = "🖨 Save / Print PDF";
+      if (subEl) subEl.textContent = "Which PDF report do you want?";
+      document.getElementById("psMonthLbl").textContent = currentMonth;
+      document.getElementById("psYearLbl").textContent = yr;
     }
-    const yr = (currentMonth || "").slice(0, 4) || String(new Date().getFullYear());
-    document.getElementById("psMonthLbl").textContent = currentMonth;
-    document.getElementById("psYearLbl").textContent = yr;
     document.getElementById("pdfScopeModal").classList.remove("hidden");
   }
 
   function confirmPdfScope(scope) {
     closeModal("pdfScopeModal");
+    if (activeTab === "ledger") {
+      printLedgerList(scope);
+      return;
+    }
     if (scope === "all") {
       document.getElementById("yeYearLbl").textContent = (currentMonth || "").slice(0, 4) || String(new Date().getFullYear());
       printFullYear();
@@ -2930,6 +3023,193 @@
     );
   }
 
+  async function _sharePdfBlobWithText(blob, filename, waText, rawPhone, shareTitle) {
+    try { navigator.clipboard?.writeText(waText); } catch (_) {}
+    const waPhone = normalizeWaPhone(rawPhone);
+
+    if (window.AndroidBridge && typeof window.AndroidBridge.sharePdfAndText === "function") {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const b64 = String(reader.result || "").split(",")[1] || "";
+        if (b64) window.AndroidBridge.sharePdfAndText(b64, filename, waText, waPhone);
+      };
+      reader.readAsDataURL(blob);
+      return;
+    }
+
+    const isMobile = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
+    if (isMobile && typeof File !== "undefined" && navigator.canShare) {
+      try {
+        const pdfFile = new File([blob], filename, { type: "application/pdf" });
+        if (navigator.canShare({ files: [pdfFile] })) {
+          showToast("Message copied — paste in WhatsApp caption if needed");
+          await navigator.share({ files: [pdfFile], title: shareTitle, text: waText });
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+
+    _downloadBlobAndOpenWhatsApp(blob, filename, waText, waPhone);
+  }
+
+  function buildPartyPassbookPdfBlob(data) {
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      throw new Error("PDF generator still loading — please wait a second and tap again");
+    }
+    _preloadWaAssets();
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const bp = billProfile || {};
+    const coName = String(bp.company || "SPOTNET SERVICES").trim();
+    const s = data.summary || {};
+    const items = Array.isArray(data.items) ? data.items : [];
+    const leftX = 14;
+    const rightX = 196;
+    const pageW = rightX - leftX;
+    const cx = 105;
+
+    let y = 14;
+    if (_waAssets.logo) {
+      doc.addImage(_waAssets.logo, "PNG", leftX, y, 16, 16);
+    }
+    doc.setTextColor(0, 0, 0);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.text(`${coName} — LEDGER PASSBOOK`, cx, y + 3, { align: "center" });
+
+    doc.setFontSize(15);
+    const titleLines = doc.splitTextToSize(String(data.party_name || "Party"), pageW - 40);
+    let ty = y + 9.5;
+    titleLines.forEach((ln) => {
+      doc.text(ln, cx, ty, { align: "center" });
+      ty += 6;
+    });
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.setTextColor(75, 75, 75);
+    const meta = [data.year === "all" ? "All Time" : String(data.year || "All Time")];
+    if (data.phone) meta.push(`Ph: ${data.phone}`);
+    if (data.note) meta.push(String(data.note));
+    doc.splitTextToSize(meta.join("  |  "), pageW - 20).forEach((ln) => {
+      doc.text(ln, cx, ty, { align: "center" });
+      ty += 4.3;
+    });
+    y = Math.max(ty + 2, y + 18);
+
+    doc.setDrawColor(40, 40, 40);
+    doc.setLineWidth(0.5);
+    doc.line(leftX, y, rightX, y);
+    y += 5;
+
+    // 3-card Summary Strip
+    const boxW = (pageW - 6) / 3;
+    const due = Number(s.balance_due || 0);
+    const adv = Number(s.advance || 0);
+    const kpis = [
+      { lbl: "Total Udhar", amt: Number(s.total_billed || 0), advTxt: "", clr: [17, 24, 39] },
+      { lbl: "Total Paid", amt: Number(s.total_paid || 0), advTxt: "", clr: [21, 128, 61] },
+      { lbl: adv > 0 ? "Advance Balance" : "Balance Due", amt: adv > 0 ? adv : due, advTxt: adv > 0 ? "+Adv " : "", clr: adv > 0 ? [29, 78, 216] : (due > 0 ? [185, 28, 28] : [21, 128, 61]) },
+    ];
+    kpis.forEach((k, idx) => {
+      const bx = leftX + idx * (boxW + 3);
+      doc.setDrawColor(210, 180, 140);
+      doc.setFillColor(255, 251, 235);
+      doc.rect(bx, y, boxW, 14, "FD");
+      doc.setTextColor(100, 80, 60);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.text(k.lbl, bx + boxW / 2, y + 4.8, { align: "center" });
+      doc.setTextColor(...k.clr);
+      _drawInrRight(doc, bx + boxW - 5, y + 11.2, k.amt, 11, true);
+    });
+    y += 19;
+
+    // Transaction Table Header
+    const colDateW = 24;
+    const colTypeW = 16;
+    const colAmtW = 28;
+    const colBalW = 30;
+    const colNoteW = pageW - colDateW - colTypeW - colAmtW - colBalW;
+    const xType = leftX + colDateW;
+    const xNote = xType + colTypeW;
+    const xAmtR = xNote + colNoteW + colAmtW - 2;
+    const xBalR = rightX - 2;
+
+    const drawTableHeader = () => {
+      doc.setFillColor(255, 237, 213);
+      doc.setDrawColor(120, 90, 60);
+      doc.setLineWidth(0.35);
+      doc.rect(leftX, y, pageW, 7.5, "FD");
+      doc.setTextColor(120, 40, 10);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.text("Date", leftX + 2, y + 5.1);
+      doc.text("Type", xType + 2, y + 5.1);
+      doc.text("Mode / Note", xNote + 2, y + 5.1);
+      doc.text("Amount", xAmtR, y + 5.1, { align: "right" });
+      doc.text("Balance", xBalR, y + 5.1, { align: "right" });
+      y += 7.5;
+    };
+
+    drawTableHeader();
+    if (!items.length) {
+      doc.setTextColor(100, 100, 100);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+      doc.text("No transactions in this period.", cx, y + 7, { align: "center" });
+      y += 12;
+    } else {
+      items.forEach((it, idx) => {
+        if (y > 272) {
+          doc.addPage();
+          y = 14;
+          drawTableHeader();
+        }
+        const isDue = it.entry_type === "due";
+        const typeTxt = isDue ? "DUE" : (it.entry_type === "discount" ? "DISC" : "PAID");
+        const descRaw = `${it.mode || "Cash"}${it.note ? " - " + it.note : ""}`;
+        const descLines = doc.splitTextToSize(descRaw, colNoteW - 4);
+        const rowH = Math.max(6.8, descLines.length * 4.2 + 2.6);
+
+        doc.setFillColor(isDue ? 255 : 249, isDue ? 250 : 254, isDue ? 249 : 251);
+        doc.setDrawColor(230, 215, 200);
+        doc.rect(leftX, y, pageW, rowH, "FD");
+
+        doc.setTextColor(30, 30, 30);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.text(_fmtShortDate(it.date), leftX + 2, y + 4.7);
+
+        doc.setFont("helvetica", "bold");
+        doc.setTextColor(isDue ? 185 : 21, isDue ? 28 : 128, isDue ? 28 : 61);
+        doc.text(typeTxt, xType + 2, y + 4.7);
+
+        doc.setFont("helvetica", "normal");
+        doc.setTextColor(40, 40, 40);
+        descLines.forEach((ln, li) => doc.text(ln, xNote + 2, y + 4.7 + li * 4.1));
+
+        doc.setTextColor(isDue ? 185 : 21, isDue ? 28 : 128, isDue ? 28 : 61);
+        _drawInrRight(doc, xAmtR, y + 4.7, isDue ? Number(it.debit || 0) : Number(it.credit || 0), 8.8, true);
+
+        const rb = Number(it.running_balance || 0);
+        doc.setTextColor(rb < 0 ? 29 : 17, rb < 0 ? 78 : 24, rb < 0 ? 216 : 39);
+        _drawInrRight(doc, xBalR, y + 4.7, Math.abs(rb), 8.8, true);
+        y += rowH;
+      });
+    }
+
+    y += 5;
+    if (y > 282) { doc.addPage(); y = 16; }
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(90, 90, 90);
+    doc.text(`${coName}  |  Contact: 9120909501  |  Computer generated ledger statement`, cx, y, { align: "center" });
+    return doc.output("blob");
+  }
+
   async function shareBillWhatsApp(invoiceId, withGst = false) {
     const inv = pageRows.find((r) => r.id === invoiceId) || (currentBillInvoice && currentBillInvoice.id === invoiceId ? currentBillInvoice : null);
     if (!inv) return;
@@ -2950,39 +3230,7 @@
     const billTag = String(inv.bill_no || inv.invoice_date || "bill").replace(/[^a-zA-Z0-9_-]/g, "_");
     const filename = `${safeCust}_${billTag}.pdf`;
     const waText = buildWhatsAppMessage(inv);
-    const waPhone = normalizeWaPhone(inv.bill_phone);
-
-    if (window.AndroidBridge && typeof window.AndroidBridge.sharePdfAndText === "function") {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const b64 = String(reader.result || "").split(",")[1] || "";
-        if (b64) window.AndroidBridge.sharePdfAndText(b64, filename, waText, waPhone);
-      };
-      reader.readAsDataURL(blob);
-      return;
-    }
-
-    const isMobile = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
-
-    if (isMobile && typeof File !== "undefined" && navigator.canShare) {
-      try {
-        const pdfFile = new File([blob], filename, { type: "application/pdf" });
-        if (navigator.canShare({ files: [pdfFile] })) {
-          try { navigator.clipboard?.writeText(waText); } catch (_) {}
-          showToast("Message copied — paste in WhatsApp caption if needed");
-          await navigator.share({
-            files: [pdfFile],
-            title: `SpotNet Bill ${inv.bill_no || ""}`.trim(),
-            text: waText,
-          });
-          return;
-        }
-      } catch (err) {
-        if (err && err.name === "AbortError") return;
-      }
-    }
-
-    _downloadBlobAndOpenWhatsApp(blob, filename, waText, waPhone);
+    await _sharePdfBlobWithText(blob, filename, waText, inv.bill_phone, `SpotNet Bill ${inv.bill_no || ""}`.trim());
   }
 
   function shareCurrentBillWhatsApp(forceWithGst) {
@@ -3084,13 +3332,30 @@
   // --- Independent Business Ledger (Parties, Transactions CRUD, Part-Pay, Dues & WA Hisab) ---
   let ledgerRows = [];
   let ledgerSummary = null;
+  let ledgerYearLabel = "all";
+  let ledgerPage = 1;
+  let ledgerTotalPages = 1;
   let currentStmtData = null;
+  let stmtPage = 1;
+  let stmtTotalPages = 1;
   let editingPartyId = null;
   let editingLedgerEntryId = null;
   let pendingDeleteTarget = null;
   let ledgerSearchTimer = null;
 
   const WA_SVG_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.52 14.95L2 22l5.2-1.36A9.9 9.9 0 1 0 12.04 2Zm5.78 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.14-.96-.32-1.66-.62-2.92-1.26-4.82-4.2-4.96-4.4-.15-.19-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.27-.29.58-.36.77-.36h.56c.18 0 .42-.07.66.5.24.58.83 2.02.9 2.17.07.14.12.31.02.5-.1.19-.15.31-.29.48-.15.17-.3.38-.44.51-.14.14-.3.3-.13.59.17.29.76 1.25 1.63 2.02 1.12 1 2.07 1.31 2.36 1.46.29.14.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.14.48.22.55.34.07.12.07.69-.17 1.37Z"/></svg>';
+
+  function getLedgerPeriodParams() {
+    const yrEl = document.getElementById("ledgerYearFilter");
+    const moEl = document.getElementById("ledgerMonthFilter");
+    const year = yrEl ? yrEl.value.trim() : "";
+    const mo = moEl ? moEl.value.trim() : "";
+    if (mo) {
+      const effYr = year || (currentMonth || new Date().toISOString().slice(0, 7)).slice(0, 4);
+      return { year: effYr, month: `${effYr}-${mo}` };
+    }
+    return { year, month: "" };
+  }
 
   function _fmtShortDate(isoDate) {
     const p = String(isoDate || "").split("-");
@@ -3128,11 +3393,18 @@
       `;
     }
 
+    const modesEl = document.getElementById("laModePills");
     const discEl = document.getElementById("laDiscountNote");
+    const modes = data.mode_breakdown || [];
+    if (modesEl) {
+      modesEl.innerHTML = modes.map((m) =>
+        `<span class="la-mode-pill">${escapeHtml(m.mode)}: ${fmtINR(m.amount)}</span>`
+      ).join("");
+    }
     if (discEl) {
       discEl.textContent = (s.total_discount || 0) > 0
-        ? `Discount: ${fmtINR(s.total_discount)}`
-        : `${s.due_parties || 0} with due`;
+        ? `Disc: ${fmtINR(s.total_discount)}`
+        : (modes.length ? "" : `${s.due_parties || 0} due`);
     }
 
     const topEl = document.getElementById("laTopPending");
@@ -3144,10 +3416,15 @@
         const maxDue = Math.max(...top.map((t) => Number(t.balance_due || 0)), 1);
         topEl.innerHTML = top.map((t) => {
           const w = Math.max(8, Math.round((Number(t.balance_due || 0) / maxDue) * 100));
+          const paidBadge = Number(t.total_paid || 0) > 0
+            ? `<span style="font-size:10.5px;font-weight:600;color:#15803d;margin-left:6px;">Paid ${fmtINR(t.total_paid)}</span>`
+            : "";
           return `
             <div class="la-pending-item" title="Open ${escapeHtml(t.party_name)} Passbook" onclick="openPartyLedger(${t.id})">
               <div>
-                <div style="font-size:12px;font-weight:700;color:var(--text);">${escapeHtml(t.party_name)}</div>
+                <div style="font-size:12px;font-weight:700;color:var(--text);display:flex;align-items:baseline;flex-wrap:wrap;">
+                  <span>${escapeHtml(t.party_name)}</span>${paidBadge}
+                </div>
                 <div class="la-pending-bar"><div class="la-pending-fill" style="width:${w}%"></div></div>
               </div>
               <div style="font-size:12px;font-weight:800;color:#b91c1c;white-space:nowrap;">${fmtINR(t.balance_due)}</div>
@@ -3156,38 +3433,32 @@
         }).join("");
       }
     }
-
-    const modesEl = document.getElementById("laModePills");
-    if (modesEl) {
-      const modes = data.mode_breakdown || [];
-      modesEl.innerHTML = modes.map((m) =>
-        `<span class="la-mode-pill">${escapeHtml(m.mode)}: ${fmtINR(m.amount)}</span>`
-      ).join("");
-    }
   }
 
   async function loadLedgerAnalytics() {
     try {
-      const yrEl = document.getElementById("ledgerYearFilter");
-      const year = yrEl ? yrEl.value : "";
-      const res = await api(`/api/ledger?year=${encodeURIComponent(year)}`);
+      const p = getLedgerPeriodParams();
+      const qs = new URLSearchParams({ year: p.year, month: p.month });
+      const res = await api(`/api/ledger?${qs}`);
       const data = await res.json();
       renderLedgerAnalyticsPanel(data);
     } catch (_) {}
   }
 
-  async function loadLedger() {
+  async function loadLedger(resetPage = false) {
+    if (resetPage) ledgerPage = 1;
     const search = document.getElementById("ledgerSearchInput").value.trim();
     const status = document.getElementById("ledgerStatusFilter").value;
-    const year = document.getElementById("ledgerYearFilter").value;
-    const params = new URLSearchParams({ year, search, status });
+    const p = getLedgerPeriodParams();
+    const params = new URLSearchParams({ year: p.year, month: p.month, search, status });
     try {
       const res = await api(`/api/ledger?${params}`);
       const data = await res.json();
       ledgerRows = data.rows || [];
       ledgerSummary = data.summary || {};
+      ledgerYearLabel = data.year || "all";
       renderLedgerAnalyticsPanel(data);
-      renderLedgerTable(data.year);
+      renderLedgerTable();
     } catch (_) {}
   }
 
@@ -3204,37 +3475,65 @@
     return `<span class="ledger-amt text-red" title="Unpaid Due">${fmtINR(r.balance_due)}</span>`;
   }
 
-  function renderLedgerTable(yearLabel) {
-    const s = ledgerSummary || {};
-    const yrTxt = yearLabel === "all" ? "All Time" : yearLabel;
+  function renderLedgerTable(rowsOverride = null, summaryOverride = null, periodOverride = null) {
+    const isPrintAll = Array.isArray(rowsOverride);
+    const listAll = isPrintAll ? rowsOverride : ledgerRows;
+    const s = summaryOverride || ledgerSummary || {};
+    const yrRaw = periodOverride || ledgerYearLabel || "all";
+    const yrTxt = yrRaw === "all" ? "All Time" : yrRaw;
+
     document.getElementById("ledgerPrintPeriod").textContent = yrTxt;
-    document.getElementById("ledgerMiniLeft").textContent = `${ledgerRows.length} parties (${yrTxt}) • Total: ${fmtINR(s.total_billed || 0)} | Paid: ${fmtINR(s.total_paid || 0)}`;
+    document.getElementById("ledgerMiniLeft").textContent = `${listAll.length} parties (${yrTxt}) • Total: ${fmtINR(s.total_billed || 0)} | Paid: ${fmtINR(s.total_paid || 0)}`;
     document.getElementById("ledgerMiniRight").textContent = `Pending: ${fmtINR(s.total_due || 0)}`;
-    document.getElementById("ledgerPrintMeta").textContent = `Total Due: ${fmtINR(s.total_billed || 0)} | Paid: ${fmtINR(s.total_paid || 0)} | Pending Due: ${fmtINR(s.total_due || 0)}`;
+    document.getElementById("ledgerPrintMeta").textContent = `Parties: ${listAll.length} | Total Due: ${fmtINR(s.total_billed || 0)} | Paid: ${fmtINR(s.total_paid || 0)} | Pending Due: ${fmtINR(s.total_due || 0)}`;
+
+    const total = listAll.length;
+    ledgerTotalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (ledgerPage > ledgerTotalPages) ledgerPage = ledgerTotalPages;
+    if (ledgerPage < 1) ledgerPage = 1;
+
+    const startIdx = isPrintAll ? 0 : (ledgerPage - 1) * PAGE_SIZE;
+    const visible = isPrintAll ? listAll : listAll.slice(startIdx, startIdx + PAGE_SIZE);
 
     const tbody = document.getElementById("ledgerBody");
-    if (!ledgerRows.length) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px 12px;font-weight:600;">No ledger parties yet. Tap <strong>➕ Add</strong> at the top to add your first Party.</td></tr>';
-      return;
+    if (!visible.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:24px 12px;font-weight:600;">No ledger parties found. Tap <strong>➕ Add</strong> at the top to add a Party.</td></tr>';
+    } else {
+      tbody.innerHTML = visible.map((r, idx) => `
+        <tr>
+          <td class="ledger-col-sr">${startIdx + idx + 1}</td>
+          <td onclick="openPartyLedger(${r.id})" style="cursor:pointer;">
+            <span class="ledger-cust-name" title="${escapeHtml(r.party_name)} (Tap to open passbook)">${escapeHtml(r.party_name)}</span>
+          </td>
+          <td style="text-align:right;"><span class="ledger-amt">${fmtINR(r.total_billed)}</span></td>
+          <td style="text-align:right;"><span class="ledger-amt text-green">${fmtINR(r.total_paid)}</span></td>
+          <td style="text-align:right;">${_ledgerDueCellHtml(r)}</td>
+          <td class="ledger-col-act" style="text-align:right;">
+            <span class="ledger-act-btns">
+              <button type="button" class="btn btn-sm" title="Receive Payment / Entry" onclick="openLedgerEntryModal(${r.id}, 'payment', ${r.balance_due})">₹<span class="ledger-pay-lbl"> Pay</span></button>
+              <button type="button" class="btn btn-sm btn-wa" title="Send Reminder / Hisab on WhatsApp" onclick="shareQuickPartyReminderWA(${r.id})">${WA_SVG_ICON}</button>
+            </span>
+          </td>
+        </tr>
+      `).join("");
     }
 
-    tbody.innerHTML = ledgerRows.map((r, idx) => `
-      <tr>
-        <td class="ledger-col-sr">${idx + 1}</td>
-        <td onclick="openPartyLedger(${r.id})" style="cursor:pointer;">
-          <span class="ledger-cust-name" title="${escapeHtml(r.party_name)} (Tap to open passbook)">${escapeHtml(r.party_name)}</span>
-        </td>
-        <td style="text-align:right;"><span class="ledger-amt">${fmtINR(r.total_billed)}</span></td>
-        <td style="text-align:right;"><span class="ledger-amt text-green">${fmtINR(r.total_paid)}</span></td>
-        <td style="text-align:right;">${_ledgerDueCellHtml(r)}</td>
-        <td class="ledger-col-act" style="text-align:right;">
-          <span class="ledger-act-btns">
-            <button type="button" class="btn btn-sm" title="Receive Payment / Entry" onclick="openLedgerEntryModal(${r.id}, 'payment', ${r.balance_due})">₹<span class="ledger-pay-lbl"> Pay</span></button>
-            <button type="button" class="btn btn-sm btn-wa" title="Send Reminder / Hisab on WhatsApp" onclick="shareQuickPartyReminderWA(${r.id})">${WA_SVG_ICON}</button>
-          </span>
-        </td>
-      </tr>
-    `).join("");
+    if (!isPrintAll) {
+      const end = Math.min(startIdx + PAGE_SIZE, total);
+      document.getElementById("ledgerPageInfo").textContent = total
+        ? `Showing ${startIdx + 1}–${end} of ${total}`
+        : "Showing 0–0 of 0";
+      document.getElementById("ledgerPageNumLabel").textContent = `Page ${ledgerPage} / ${ledgerTotalPages}`;
+      document.getElementById("ledgerPrevBtn").disabled = ledgerPage <= 1;
+      document.getElementById("ledgerNextBtn").disabled = ledgerPage >= ledgerTotalPages;
+    }
+  }
+
+  function changeLedgerPage(delta) {
+    const next = ledgerPage + delta;
+    if (next < 1 || next > ledgerTotalPages) return;
+    ledgerPage = next;
+    renderLedgerTable();
   }
 
   function openPartyModal(party = null) {
@@ -3288,17 +3587,19 @@
     closeModal("ledgerPartyModal");
     showToast(editingPartyId ? "Party updated" : "Party added");
     if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
-      await openPartyLedger(currentStmtData.id);
+      await openPartyLedger(currentStmtData.id, false);
     }
     loadLedger();
   }
 
-  async function openPartyLedger(partyId) {
-    const year = document.getElementById("ledgerYearFilter").value;
+  async function openPartyLedger(partyId, resetPage = true) {
+    const p = getLedgerPeriodParams();
     try {
-      const res = await api(`/api/ledger/parties/${partyId}?year=${encodeURIComponent(year)}`);
+      const qs = new URLSearchParams({ year: p.year, month: p.month });
+      const res = await api(`/api/ledger/parties/${partyId}?${qs}`);
       if (!res.ok) throw new Error("Not found");
       const data = await res.json();
+      if (resetPage) stmtPage = 1;
       currentStmtData = data;
       renderPartyStatementModal(data);
       document.getElementById("ledgerStmtModal").classList.remove("hidden");
@@ -3312,7 +3613,79 @@
     closeModal("ledgerStmtModal");
   }
 
+  function renderStmtRows(forPrint = false) {
+    const data = currentStmtData;
+    const tbody = document.getElementById("stmtBody");
+    const itemsAll = (data && data.items) ? data.items : [];
+    const total = itemsAll.length;
+
+    stmtTotalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (stmtPage > stmtTotalPages) stmtPage = stmtTotalPages;
+    if (stmtPage < 1) stmtPage = 1;
+
+    const startIdx = forPrint ? 0 : (stmtPage - 1) * PAGE_SIZE;
+    const visible = forPrint ? itemsAll : itemsAll.slice(startIdx, startIdx + PAGE_SIZE);
+
+    if (!visible.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">No transactions in this period.</td></tr>';
+    } else {
+      tbody.innerHTML = visible.map((it) => {
+        const isDue = it.entry_type === "due";
+        const isDisc = it.entry_type === "discount";
+        const pillCls = isDue ? "stmt-pill-due" : (isDisc ? "stmt-pill-disc" : "stmt-pill-pay");
+        const pillTxt = isDue ? "Due" : (isDisc ? "Disc" : "Paid");
+        const amtSigned = isDue ? `+${fmtINR(it.debit)}` : `-${fmtINR(it.credit)}`;
+        const amtColor = isDue ? "#b91c1c" : "#15803d";
+        const bal = it.running_balance < 0
+          ? `+${fmtINR(-it.running_balance)} Adv`
+          : fmtINR(it.running_balance);
+        const balColor = it.running_balance < 0 ? "#1d4ed8" : (it.running_balance <= 0.009 ? "#15803d" : "var(--text)");
+        const modeStr = escapeHtml(it.mode || "Cash");
+        const noteHtml = it.note ? `<span class="stmt-note-txt" title="${escapeHtml(it.note)}">• ${escapeHtml(it.note)}</span>` : "";
+        const rowBg = isDue ? "background:#fffaf9;" : "background:#f9fefb;";
+        return `
+          <tr style="${rowBg}">
+            <td>${escapeHtml(_fmtShortDate(it.date))}</td>
+            <td>
+              <div class="stmt-detail-cell">
+                <span class="stmt-type-pill ${pillCls}">${pillTxt}</span>
+                <span class="stmt-mode-txt">${modeStr}</span>
+                ${noteHtml}
+              </div>
+            </td>
+            <td style="text-align:right;font-weight:700;color:${amtColor};">${amtSigned}</td>
+            <td style="text-align:right;font-weight:700;color:${balColor};">${bal}</td>
+            <td class="stmt-col-act" style="text-align:right;">
+              <span class="stmt-row-acts">
+                <button type="button" class="btn btn-sm" title="Edit Entry" onclick="openEditLedgerEntry(${it.id})">✏️</button>
+                <button type="button" class="btn btn-danger btn-sm" title="Delete Entry" onclick="confirmDeleteLedgerEntry(${it.id}, '${escapeHtml(it.title)} — ${fmtINR(it.amount)}')">🗑</button>
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    if (!forPrint) {
+      const end = Math.min(startIdx + PAGE_SIZE, total);
+      document.getElementById("stmtPageInfo").textContent = total
+        ? `Showing ${startIdx + 1}–${end} of ${total}`
+        : "Showing 0–0 of 0";
+      document.getElementById("stmtPageNumLabel").textContent = `Page ${stmtPage} / ${stmtTotalPages}`;
+      document.getElementById("stmtPrevBtn").disabled = stmtPage <= 1;
+      document.getElementById("stmtNextBtn").disabled = stmtPage >= stmtTotalPages;
+    }
+  }
+
+  function changeStmtPage(delta) {
+    const next = stmtPage + delta;
+    if (next < 1 || next > stmtTotalPages) return;
+    stmtPage = next;
+    renderStmtRows(false);
+  }
+
   function renderPartyStatementModal(data) {
+    currentStmtData = data;
     const s = data.summary || {};
     const metaParts = [data.year === "all" ? "All Time" : escapeHtml(data.year)];
     if (data.phone) metaParts.push(`📞 ${escapeHtml(data.phone)}`);
@@ -3333,49 +3706,7 @@
     `;
 
     document.getElementById("stmtMarkAllBtn").classList.toggle("hidden", !(s.balance_due > 0.009));
-
-    const tbody = document.getElementById("stmtBody");
-    const items = data.items || [];
-    if (!items.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:18px;">No transactions in this period.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = items.map((it) => {
-      const isDue = it.entry_type === "due";
-      const isDisc = it.entry_type === "discount";
-      const pillCls = isDue ? "stmt-pill-due" : (isDisc ? "stmt-pill-disc" : "stmt-pill-pay");
-      const pillTxt = isDue ? "Due" : (isDisc ? "Disc" : "Paid");
-      const amtSigned = isDue ? `+${fmtINR(it.debit)}` : `-${fmtINR(it.credit)}`;
-      const amtColor = isDue ? "#b91c1c" : "#15803d";
-      const bal = it.running_balance < 0
-        ? `+${fmtINR(-it.running_balance)} Adv`
-        : fmtINR(it.running_balance);
-      const balColor = it.running_balance < 0 ? "#1d4ed8" : (it.running_balance <= 0.009 ? "#15803d" : "var(--text)");
-      const modeStr = escapeHtml(it.mode || "Cash");
-      const noteHtml = it.note ? `<span class="stmt-note-txt" title="${escapeHtml(it.note)}">• ${escapeHtml(it.note)}</span>` : "";
-      const rowBg = isDue ? "background:#fffaf9;" : "background:#f9fefb;";
-      return `
-        <tr style="${rowBg}">
-          <td>${escapeHtml(_fmtShortDate(it.date))}</td>
-          <td>
-            <div class="stmt-detail-cell">
-              <span class="stmt-type-pill ${pillCls}">${pillTxt}</span>
-              <span class="stmt-mode-txt">${modeStr}</span>
-              ${noteHtml}
-            </div>
-          </td>
-          <td style="text-align:right;font-weight:700;color:${amtColor};">${amtSigned}</td>
-          <td style="text-align:right;font-weight:700;color:${balColor};">${bal}</td>
-          <td class="stmt-col-act" style="text-align:right;">
-            <span class="stmt-row-acts">
-              <button type="button" class="btn btn-sm" title="Edit Entry" onclick="openEditLedgerEntry(${it.id})">✏️</button>
-              <button type="button" class="btn btn-danger btn-sm" title="Delete Entry" onclick="confirmDeleteLedgerEntry(${it.id}, '${escapeHtml(it.title)} — ${fmtINR(it.amount)}')">🗑</button>
-            </span>
-          </td>
-        </tr>
-      `;
-    }).join("");
+    renderStmtRows(false);
   }
 
   function settleCurrentParty() {
@@ -3499,7 +3830,7 @@
     closeModal("ledgerEntryModal");
     showToast(editingLedgerEntryId ? "Entry updated" : "Entry saved");
     if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
-      await openPartyLedger(currentStmtData.id);
+      await openPartyLedger(currentStmtData.id, false);
     }
     loadLedger();
   }
@@ -3563,14 +3894,15 @@
     }
 
     if (tgt.kind === "settle") {
-      const year = document.getElementById("ledgerYearFilter").value;
-      const res = await api(`/api/ledger/parties/${tgt.id}/settle?year=${encodeURIComponent(year)}`, {
+      const p = getLedgerPeriodParams();
+      const qs = new URLSearchParams({ year: p.year, month: p.month });
+      const res = await api(`/api/ledger/parties/${tgt.id}/settle?${qs}`, {
         method: "POST",
       });
       const d = await res.json();
       if (d.settled) {
         showToast("Full balance settled (Marked Paid)");
-        await openPartyLedger(tgt.id);
+        await openPartyLedger(tgt.id, false);
         loadLedger();
       }
       return;
@@ -3590,7 +3922,7 @@
     const res = await api(`/api/ledger/entries/${tgt.id}`, { method: "DELETE" });
     if (res.ok) {
       showToast("Entry deleted");
-      if (currentStmtData) await openPartyLedger(currentStmtData.id);
+      if (currentStmtData) await openPartyLedger(currentStmtData.id, false);
       loadLedger();
     }
   }
@@ -3686,35 +4018,93 @@
     showToast(waPhone ? `WhatsApp Web opened (${waPhone}) with Hisab!` : "WhatsApp Web opened with Hisab (copied too)!");
   }
 
-  function shareQuickPartyReminderWA(partyId) {
+  async function _sendPartyPassbookPdfWA(stmtData) {
+    const waText = _buildPartyWhatsAppText(stmtData, stmtData.items || []);
+    const safeName = String(stmtData.party_name || "Party").replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "Party";
+    const tag = String(stmtData.year || "all").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const filename = `${safeName}_Passbook_${tag}.pdf`;
+    try {
+      const blob = buildPartyPassbookPdfBlob(stmtData);
+      await _sharePdfBlobWithText(blob, filename, waText, stmtData.phone, `Passbook - ${stmtData.party_name}`);
+    } catch (_) {
+      _sendWhatsAppText(waText, stmtData.phone, `Hisab - ${stmtData.party_name}`);
+    }
+  }
+
+  async function shareQuickPartyReminderWA(partyId) {
     const row = ledgerRows.find((r) => r.id === partyId);
     if (!row) return;
+    try {
+      const p = getLedgerPeriodParams();
+      const qs = new URLSearchParams({ year: p.year, month: p.month });
+      const res = await api(`/api/ledger/parties/${partyId}?${qs}`);
+      if (res.ok) {
+        const stmtData = await res.json();
+        await _sendPartyPassbookPdfWA(stmtData);
+        return;
+      }
+    } catch (_) {}
     const txt = _buildPartyWhatsAppText(row, null);
     _sendWhatsAppText(txt, row.phone, `Hisab - ${row.party_name}`);
   }
 
-  function sharePartyLedgerWA() {
+  async function sharePartyLedgerWA() {
     if (!currentStmtData) return;
-    const txt = _buildPartyWhatsAppText(currentStmtData, currentStmtData.items || []);
-    _sendWhatsAppText(txt, currentStmtData.phone, `Ledger - ${currentStmtData.party_name}`);
+    await _sendPartyPassbookPdfWA(currentStmtData);
   }
 
-  function printLedgerList() {
+  async function printLedgerList(scope = "all") {
+    const search = document.getElementById("ledgerSearchInput").value.trim();
+    const status = document.getElementById("ledgerStatusFilter").value;
+    const p = getLedgerPeriodParams();
+    const params = scope === "current"
+      ? new URLSearchParams({ year: "", month: p.month || currentMonth || new Date().toISOString().slice(0, 7), search, status })
+      : new URLSearchParams({ year: "", month: "", search, status });
+
+    try {
+      const res = await api(`/api/ledger?${params}`);
+      const data = await res.json();
+      renderLedgerTable(data.rows || [], data.summary || {}, data.year || "all");
+    } catch (_) {
+      renderLedgerTable(ledgerRows, ledgerSummary, ledgerYearLabel);
+    }
     document.body.classList.add("printing-ledger");
-    _runPrintWithCleanup(() => document.body.classList.remove("printing-ledger"), 60);
+    _runPrintWithCleanup(() => {
+      document.body.classList.remove("printing-ledger");
+      renderLedgerTable();
+    }, 80);
   }
 
   function printPartyStmt() {
+    renderStmtRows(true);
     document.body.classList.add("printing-ledger-stmt");
-    _runPrintWithCleanup(() => document.body.classList.remove("printing-ledger-stmt"), 60);
+    _runPrintWithCleanup(() => {
+      document.body.classList.remove("printing-ledger-stmt");
+      renderStmtRows(false);
+    }, 60);
   }
 
   document.getElementById("ledgerSearchInput").addEventListener("input", () => {
     clearTimeout(ledgerSearchTimer);
-    ledgerSearchTimer = setTimeout(() => loadLedger(), 250);
+    ledgerSearchTimer = setTimeout(() => loadLedger(true), 250);
   });
-  document.getElementById("ledgerStatusFilter").addEventListener("change", () => loadLedger());
-  document.getElementById("ledgerYearFilter").addEventListener("change", () => loadLedger());
+  document.getElementById("ledgerStatusFilter").addEventListener("change", () => loadLedger(true));
+  document.getElementById("ledgerYearFilter").addEventListener("change", () => {
+    if (!document.getElementById("ledgerYearFilter").value) {
+      const moEl = document.getElementById("ledgerMonthFilter");
+      if (moEl) moEl.value = "";
+    }
+    loadLedger(true);
+  });
+  document.getElementById("ledgerMonthFilter").addEventListener("change", () => {
+    const moEl = document.getElementById("ledgerMonthFilter");
+    const yrEl = document.getElementById("ledgerYearFilter");
+    if (moEl && moEl.value && yrEl && !yrEl.value) {
+      const fallbackYr = (currentMonth || new Date().toISOString().slice(0, 7)).slice(0, 4);
+      if ([...yrEl.options].some((o) => o.value === fallbackYr)) yrEl.value = fallbackYr;
+    }
+    loadLedger(true);
+  });
 
   checkAuth();
 </script>
