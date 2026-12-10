@@ -1232,6 +1232,7 @@
       .stmt-row-acts .btn-sm { height: 22px; font-size: 10px; }
     }
   </style>
+  <link rel="stylesheet" href="/static/worklist.css">
 </head>
 <body>
 
@@ -1268,6 +1269,7 @@
           <button id="tabBtnInvoices" class="tab-btn active" onclick="switchTab('invoices')">📋 Invoices</button>
           <button id="tabBtnAnalytics" class="tab-btn" onclick="switchTab('analytics')">📊 Analytics</button>
           <button id="tabBtnLedger" class="tab-btn" onclick="switchTab('ledger')">📒 Ledger</button>
+          <button id="tabBtnWorklist" class="tab-btn" onclick="switchTab('worklist')">🗂 Worklist</button>
         </div>
       </div>
       <div class="actions">
@@ -1817,6 +1819,7 @@
 
   <footer class="app-footer no-print">Developed by SpotNet Services</footer>
 
+<script src="/static/worklist.js"></script>
 <script>
   const PAGE_SIZE = 10;
   let currentMonth = localStorage.getItem("sn_month") || new Date().toISOString().slice(0, 7);
@@ -1909,6 +1912,10 @@
   }
 
   async function handleTopbarRefresh() {
+    if (activeTab === "worklist") {
+      await loadWorklist();
+      return;
+    }
     if (activeTab === "ledger") {
       await loadLedger();
       if (currentStmtData && !document.getElementById("ledgerStmtModal").classList.contains("hidden")) {
@@ -1931,6 +1938,9 @@
   }
 
   function handleTopbarPdf() {
+    if (activeTab === "worklist") {
+      return;
+    }
     if (activeTab === "analytics") {
       printAnalyticsReport();
       return;
@@ -1939,6 +1949,10 @@
   }
 
   function handleTopbarAdd() {
+    if (activeTab === "worklist") {
+      openWorkEditor();
+      return;
+    }
     if (activeTab === "ledger") {
       openPartyModal();
       return;
@@ -1952,27 +1966,31 @@
     const isInv = tab === "invoices";
     const isAna = tab === "analytics";
     const isLed = tab === "ledger";
+    const isWl = tab === "worklist";
     document.getElementById("invoicesTab").classList.toggle("hidden", !isInv);
     document.getElementById("analyticsTab").classList.toggle("hidden", !isAna);
     document.getElementById("ledgerTab").classList.toggle("hidden", !isLed);
+    document.getElementById("worklistTab").classList.toggle("hidden", !isWl);
     document.getElementById("tabBtnInvoices").classList.toggle("active", isInv);
     document.getElementById("tabBtnAnalytics").classList.toggle("active", isAna);
     document.getElementById("tabBtnLedger").classList.toggle("active", isLed);
+    document.getElementById("tabBtnWorklist").classList.toggle("active", isWl);
     const refBtn = document.getElementById("topbarRefreshBtn");
     const pdfBtn = document.getElementById("topbarPdfBtn");
     const addBtn = document.getElementById("topbarAddBtn");
     if (refBtn) {
-      const tip = isLed ? "Refresh Ledger" : (isAna ? "Refresh Analytics" : "Refresh Invoices");
+      const tip = isWl ? "Refresh Worklist" : (isLed ? "Refresh Ledger" : (isAna ? "Refresh Analytics" : "Refresh Invoices"));
       refBtn.setAttribute("data-tip", tip);
       refBtn.title = tip;
     }
     if (pdfBtn) {
+      pdfBtn.classList.toggle("hidden", isWl);
       const tip = isLed ? "Ledger PDF" : (isAna ? "Analytics PDF" : "Invoices PDF");
       pdfBtn.setAttribute("data-tip", tip);
       pdfBtn.title = tip;
     }
     if (addBtn) {
-      const tip = isLed ? "Add Party" : "Add Invoice Entry";
+      const tip = isWl ? "Add Work" : (isLed ? "Add Party" : "Add Invoice Entry");
       addBtn.setAttribute("data-tip", tip);
       addBtn.title = tip;
     }
@@ -1982,6 +2000,8 @@
     } else if (isLed) {
       if (typeof _fitLedgerSelects === "function") _fitLedgerSelects();
       loadLedger();
+    } else if (isWl) {
+      loadWorklist();
     }
   }
 
@@ -1994,6 +2014,8 @@
   }
 
   function showLock() {
+    closeModal("wlEditorModal");
+    closeModal("wlDetailModal");
     document.getElementById("lockScreen").classList.remove("hidden");
     document.getElementById("appShell").classList.add("hidden");
     document.getElementById("pinInput").focus();

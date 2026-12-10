@@ -170,6 +170,11 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Jaze Monthly Invoice Tracker", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
+# Worklist is an additive feature with its own models, storage and API routes.
+# The existing invoice and ledger handlers remain unchanged.
+import worklist
+app.include_router(worklist.build_router(require_auth))
+
 
 # --- Pydantic Models ---
 class PinLoginRequest(BaseModel):
