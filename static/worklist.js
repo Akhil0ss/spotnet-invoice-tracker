@@ -3,19 +3,23 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
 <div id="worklistTab" class="hidden wl-shell no-print">
   <div class="wl-heading">
     <div><h2>🗂 Worklist</h2></div>
-    <button class="btn btn-primary" type="button" onclick="openWorkEditor()">＋ New work</button>
   </div>
   <div class="wl-feedback" id="wlFeedback" role="status"></div>
   <div id="wlStats" class="wl-stats"></div>
   <div class="wl-filters no-print">
-    <input aria-label="Search work" id="wlSearch" class="input wl-search" type="search" placeholder="Search work, customer, phone…" autocomplete="off" />
-    <select aria-label="Status" id="wlStatus" class="select"><option value="">All statuses</option><option value="received">Received</option><option value="accepted">Accepted</option><option value="in_progress">In progress</option><option value="on_hold">On hold</option><option value="completed">Completed</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option></select>
-    <select aria-label="Category" id="wlCategory" class="select"><option value="">All categories</option><option>Broadband</option><option>CCTV</option><option>Website / Software</option><option>Other</option></select>
-    <select aria-label="Priority" id="wlPriority" class="select"><option value="">All priorities</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
-    <select aria-label="Assignee" id="wlAssignee" class="select"><option value="">All assignees</option></select>
+    <div class="wl-filter-row wl-first">
+    <input aria-label="Search work" id="wlSearch" class="input wl-search" type="search" placeholder="Search…" autocomplete="off" />
+    <select aria-label="Status" id="wlStatus" class="select"><option value="">Status</option><option value="received">Received</option><option value="accepted">Accepted</option><option value="in_progress">In progress</option><option value="on_hold">On hold</option><option value="completed">Completed</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option></select>
+    <select aria-label="Category" id="wlCategory" class="select"><option value="">Category</option><option>Broadband</option><option>CCTV</option><option>Website / Software</option><option>Other</option></select>
+    <select aria-label="Priority" id="wlPriority" class="select"><option value="">Priority</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
+    <select aria-label="Assignee" id="wlAssignee" class="select"><option value="">Assignee</option></select>
+    </div>
+    <div class="wl-filter-row wl-second">
+<label class="wl-date"><span>Received from</span><input aria-label="Received from" id="wlFrom" type="date"></label>
+<label class="wl-date"><span>To</span><input aria-label="Received to" id="wlTo" type="date"></label>
     <label class="wl-filter-check"><input id="wlOverdue" type="checkbox" /> Overdue</label>
     <label class="wl-filter-check"><input id="wlArchived" type="checkbox" /> Archived</label>
-    <div class="wl-filter-dates"><label>Received from <input id="wlFrom" type="date" class="input"></label><label>To <input id="wlTo" type="date" class="input"></label></div>
+    </div>
   </div>
   <div class="wl-table-wrap">
     <table class="wl-table"><thead><tr><th>Work / customer</th><th>Status</th><th>Priority</th><th>Progress</th><th>Assigned</th><th>Deadline</th><th>Actions</th></tr></thead><tbody id="wlRows"><tr><td colspan="7" class="wl-empty">Loading worklist…</td></tr></tbody></table>
@@ -138,7 +142,7 @@ function renderWorklistStats(stats) {
 function renderWorklistAssignees(names) {
   const filter = wlField("wlAssignee");
   const current = filter.value;
-  const options = '<option value="">All assignees</option>' + names.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
+  const options = '<option value="">Assignee</option>' + names.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
   
   
   filter.innerHTML = options;
@@ -293,3 +297,49 @@ wlField("wlStatusEdit").addEventListener("change", () => {
 wlField("wlSearch").addEventListener("input", queueWorklistFilter);
 for (const id of ["wlStatus", "wlCategory", "wlPriority", "wlAssignee", "wlOverdue", "wlArchived", "wlFrom", "wlTo"]) wlField(id).addEventListener("change", () => { wlPage = 1; loadWorklist(); });
 function workNotice(message) { wlField("wlFeedback").textContent = message; }
+
+for (const id of ["wlFrom", "wlTo"]) {
+  const input = wlField(id);
+  const label = input.previousElementSibling;
+  const caption = label.textContent;
+  input.addEventListener("input", () => {
+    label.textContent = input.value ? wlDate(input.value) : caption;
+  });
+}
+
+let wlPrinting = false;
+async function printWorklist() {
+  if (wlPrinting) return;
+  wlPrinting = true;
+  const report = document.createElement("section");
+  report.id = "wlPrintReport";
+  function finish() {
+    report.remove();
+    document.body.classList.remove("printing-worklist");
+    wlPrinting = false;
+  }
+  try {
+    const query = wlQuery();
+    query.set("page_size", "100");
+    const items = [];
+    let page = 1;
+    let pages;
+    do {
+      query.set("page", String(page));
+      const result = await wlJson("/api/worklist?" + query);
+      items.push(...result.items);
+      pages = result.pages;
+      page++;
+    } while (page <= pages);
+    if (!items.length) { workNotice("No matching work to export."); finish(); return; }
+    if (activeTab !== "worklist" || wlField("appShell").classList.contains("hidden")) { finish(); return; }
+    const rows = items.map(item => {
+      const values = [item.title, item.customer, wlLabelStatus(item.status), item.progress + "%", item.assigned_to, wlDate(item.received_on), wlDate(item.due_date)];
+      return "<tr>" + values.map(v => "<td>" + escapeHtml(v || "—") + "</td>").join("") + "</tr>";
+    });
+    report.innerHTML = '<h1>SpotNet Services · Worklist</h1><p>' + items.length + ' work items · ' + escapeHtml(wlDate(wlToday())) + '</p><table><thead><tr><th>Work</th><th>Customer</th><th>Status</th><th>Progress</th><th>Assigned to</th><th>Received</th><th>Deadline</th></tr></thead><tbody>' + rows.join("") + '</tbody></table>';
+    document.body.appendChild(report);
+    document.body.classList.add("printing-worklist");
+    _runPrintWithCleanup(finish, 60);
+  } catch (error) { finish(); workNotice(error.message); }
+}

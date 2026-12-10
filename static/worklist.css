@@ -99,3 +99,34 @@
   .wl-span-2 { grid-column:auto; }
 }
 
+
+.wl-filters { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; padding:8px; border:1px solid var(--border); background:var(--surface); border-radius:10px; }
+.wl-filter-row { display:grid; align-items:stretch; gap:6px; min-width:0; }
+.wl-first { grid-template-columns:1.5fr repeat(4,minmax(0,1fr)); }
+.wl-second { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.wl-first .wl-search { grid-column:auto; min-width:0; }
+.wl-filter-row .wl-date,.wl-filter-row .wl-filter-check { display:flex; align-items:center; justify-content:center; position:relative; margin:0; height:34px; min-width:0; border:1px solid var(--border); border-radius:7px; background:var(--surface-2); color:var(--text); font-size:12px; }
+.wl-date input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; box-sizing:border-box; }
+.wl-date input::-webkit-calendar-picker-indicator { position:absolute; inset:0; width:100%; height:100%; }
+.wl-date:focus-within { outline:2px solid var(--orange); }
+.wl-filter-check input { margin:0; accent-color:var(--orange); }
+.wl-row-actions .btn { min-height:28px; }
+.wl-stat { text-align:center; }
+@media(max-width:720px) {
+  .wl-filter-row { gap:3px; }
+  .wl-first { grid-template-columns:1.05fr .94fr 1.12fr .94fr 1.05fr; }
+  .wl-filters { padding:5px; }
+  .wl-first .input,.wl-first .select { font-size:11px; padding:1px 2px; }
+  .wl-filter-row .wl-date,.wl-filter-row .wl-filter-check { font-size:11px; gap:3px; }
+}
+#wlPrintReport { display:none; }
+@media print {
+  body.printing-worklist > :not(#wlPrintReport) { display:none !important; }
+  body.printing-worklist #wlPrintReport { display:block; color:#24140d; }
+  #wlPrintReport h1 { font-size:16pt; margin:0; }
+  #wlPrintReport p { font-size:9pt; }
+  #wlPrintReport table { width:100%; border-collapse:collapse; font-size:9pt; }
+  #wlPrintReport th,#wlPrintReport td { border:1px solid #bbb; padding:4px; text-align:left; overflow-wrap:anywhere; }
+  #wlPrintReport thead { display:table-header-group; }
+  #wlPrintReport tr { break-inside:avoid; }
+}

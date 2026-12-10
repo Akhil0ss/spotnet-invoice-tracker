@@ -1939,7 +1939,7 @@
 
   function handleTopbarPdf() {
     if (activeTab === "worklist") {
-      return;
+      return printWorklist();
     }
     if (activeTab === "analytics") {
       printAnalyticsReport();
@@ -1984,8 +1984,7 @@
       refBtn.title = tip;
     }
     if (pdfBtn) {
-      pdfBtn.classList.toggle("hidden", isWl);
-      const tip = isLed ? "Ledger PDF" : (isAna ? "Analytics PDF" : "Invoices PDF");
+      const tip = isWl ? "Worklist PDF" : isLed ? "Ledger PDF" : (isAna ? "Analytics PDF" : "Invoices PDF");
       pdfBtn.setAttribute("data-tip", tip);
       pdfBtn.title = tip;
     }
@@ -1993,6 +1992,7 @@
       const tip = isWl ? "Add Work" : (isLed ? "Add Party" : "Add Invoice Entry");
       addBtn.setAttribute("data-tip", tip);
       addBtn.title = tip;
+      addBtn.querySelector(".btn-label").textContent = isWl ? " Add Work" : " Add";
     }
     if (isAna) {
       refreshAnalyticsOnly();
