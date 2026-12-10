@@ -224,7 +224,7 @@ def archive(work_id, version, archived):
         return _detail(conn, work_id)
 
 
-def listing(*, q="", status="", category="", priority="", assigned_to="", date_from="", date_to="", archived=False, overdue=False, page=1, page_size=12):
+def listing(*, q="", status="", category="", priority="", assigned_to="", date_from="", date_to="", archived=False, overdue=False, page=1, page_size=10):
     ensure_schema()
     today = datetime.now(db.IST).date().isoformat()
     where, params = ["archived = ?"], [int(archived)]

@@ -2014,6 +2014,7 @@
   }
 
   function showLock() {
+    document.getElementById("wlPdfModal")?.classList.add("hidden");
     closeModal("wlEditorModal");
     closeModal("wlDetailModal");
     document.getElementById("lockScreen").classList.remove("hidden");

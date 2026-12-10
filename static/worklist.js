@@ -1,11 +1,8 @@
 document.getElementById("appShell").insertAdjacentHTML("beforeend", `
 <!-- TAB 4: Worklist (independent field-work tracking) -->
 <div id="worklistTab" class="hidden wl-shell no-print">
-  <div class="wl-heading">
-    <div><h2>🗂 Worklist</h2></div>
-  </div>
+  <div id="wlStats" class="wl-stats" aria-label="Work summary"></div>
   <div class="wl-feedback" id="wlFeedback" role="status"></div>
-  <div id="wlStats" class="wl-stats"></div>
   <div class="wl-filters no-print">
     <div class="wl-filter-row wl-first">
     <input aria-label="Search work" id="wlSearch" class="input wl-search" type="search" placeholder="Search…" autocomplete="off" />
@@ -34,7 +31,7 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
     <h2 id="wlEditorTitle">New work</h2>
     <form id="wlEditorForm" onsubmit="saveWorkItem(event)">
       <div class="wl-form-grid">
-        <div class="field"><label for="wlTitle">Work title *</label><input class="input" id="wlTitle" maxlength="160" required /></div>
+        <div class="field wl-span-2"><label for="wlTitle">Work title *</label><input class="input" id="wlTitle" maxlength="160" required /></div>
         <div class="field"><label for="wlCustomer">Customer / contact</label><input class="input" id="wlCustomer" maxlength="200" /></div>
         <div class="field"><label for="wlPhone">Phone</label><input class="input" id="wlPhone" maxlength="40" inputmode="tel" /></div>
         <div class="field"><label for="wlLocation">Address / location</label><input class="input" id="wlLocation" maxlength="500" /></div>
@@ -45,7 +42,7 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
         <div class="field"><label for="wlAssigneeEdit">Assigned to</label><input class="input" id="wlAssigneeEdit" maxlength="200" list="wlAssigneeOptions" autocomplete="off" /><datalist id="wlAssigneeOptions"></datalist></div>
         <div class="field"><label for="wlReceived">Received on</label><input class="input" id="wlReceived" type="date" required /></div>
         <div class="field"><label for="wlDue">Deadline</label><input class="input" id="wlDue" type="date" /></div>
-        <div class="field"><label for="wlRejectedBy">Rejected by</label><input class="input" id="wlRejectedBy" maxlength="200" /></div>
+        <div class="field wl-span-2"><label for="wlRejectedBy">Rejected by</label><input class="input" id="wlRejectedBy" maxlength="200" /></div>
         <div class="field wl-span-2"><label for="wlDescription">Work details</label><textarea class="input" id="wlDescription" maxlength="4000" placeholder="Scope, requirements, materials…"></textarea></div>
         <div class="field wl-span-2"><label>Checklist</label><div id="wlChecklistEditor" class="wl-checklist-editor"></div><button class="btn btn-sm" type="button" style="margin-top:6px" onclick="addWorkChecklistRow()">＋ Add checklist item</button></div>
         <div class="field wl-span-2"><label for="wlReason">Reason <span id="wlReasonRequired" class="text-red"></span></label><textarea class="input" id="wlReason" maxlength="1000" placeholder="Required for On hold, Rejected and Cancelled"></textarea></div>
@@ -67,6 +64,7 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
 `);
 
 // --- Worklist UI and API integration ---
+const WL_PAGE_SIZE = 10;
 const WL_STATUS_LABEL = { received: "Received", accepted: "Accepted", in_progress: "In progress", on_hold: "On hold", completed: "Completed", rejected: "Rejected", cancelled: "Cancelled" };
 let wlPage = 1;
 let wlPages = 1;
@@ -100,7 +98,7 @@ async function wlJson(url, options = {}) {
   return data;
 }
 function wlQuery() {
-  const params = new URLSearchParams({ page: String(wlPage), page_size: "12" });
+  const params = new URLSearchParams({ page: String(wlPage), page_size: String(WL_PAGE_SIZE) });
   for (const [key, id] of [["q", "wlSearch"], ["status", "wlStatus"], ["category", "wlCategory"], ["priority", "wlPriority"], ["assigned_to", "wlAssignee"], ["date_from", "wlFrom"], ["date_to", "wlTo"]]) {
     const value = wlField(id).value.trim();
     if (value) params.set(key, value);
@@ -171,8 +169,8 @@ function renderWorklistRows() {
   }).join("");
 }
 function renderWorklistPager() {
-  const first = wlTotal ? ((wlPage - 1) * 12 + 1) : 0;
-  const last = Math.min(wlPage * 12, wlTotal);
+  const first = wlTotal ? ((wlPage - 1) * WL_PAGE_SIZE + 1) : 0;
+  const last = Math.min(wlPage * WL_PAGE_SIZE, wlTotal);
   wlField("wlPageInfo").textContent = `Showing ${first}–${last} of ${wlTotal}`;
   wlField("wlPageLabel").textContent = `Page ${wlPage} / ${wlPages}`;
   wlField("wlPrev").disabled = wlPage <= 1;
@@ -214,6 +212,8 @@ function setWorkForm(data = null) {
   const status = wlField("wlStatusEdit").value;
   wlField("wlReasonRequired").textContent = ["on_hold", "rejected", "cancelled"].includes(status) ? "(required)" : "(optional)";
   wlField("wlRejectedBy").required = status === "rejected";
+  wlField("wlRejectedBy").closest(".field").hidden = status !== "rejected";
+  wlField("wlReason").closest(".field").hidden = !["on_hold", "rejected", "cancelled"].includes(status);
   wlField("wlReason").required = ["on_hold", "rejected", "cancelled"].includes(status);
   wlField("wlProgressEdit").disabled = status === "completed";
 }
@@ -238,8 +238,8 @@ function workFormData() {
     title: wlField("wlTitle").value.trim(), customer: wlField("wlCustomer").value.trim(), phone: wlField("wlPhone").value.trim(),
     location: wlField("wlLocation").value.trim(), description: wlField("wlDescription").value.trim(), category: wlField("wlCategoryEdit").value,
     status, priority: wlField("wlPriorityEdit").value, progress, assigned_to: wlField("wlAssigneeEdit").value.trim(),
-    received_on: wlField("wlReceived").value, due_date: wlField("wlDue").value, reason: wlField("wlReason").value.trim(),
-    rejected_by: wlField("wlRejectedBy").value.trim(), checklist, note: wlField("wlNote").value.trim()
+    received_on: wlField("wlReceived").value, due_date: wlField("wlDue").value, reason: wlField("wlReason").required ? wlField("wlReason").value.trim() : "",
+    rejected_by: status === "rejected" ? wlField("wlRejectedBy").value.trim() : "", checklist, note: wlField("wlNote").value.trim()
   };
 }
 async function saveWorkItem(event) {
@@ -290,6 +290,8 @@ wlField("wlStatusEdit").addEventListener("change", () => {
   wlField("wlReasonRequired").textContent = ["on_hold", "rejected", "cancelled"].includes(status) ? "(required)" : "(optional)";
   wlField("wlReason").required = ["on_hold", "rejected", "cancelled"].includes(status);
   wlField("wlRejectedBy").required = status === "rejected";
+  wlField("wlRejectedBy").closest(".field").hidden = status !== "rejected";
+  wlField("wlReason").closest(".field").hidden = !["on_hold", "rejected", "cancelled"].includes(status);
   wlField("wlProgressEdit").disabled = status === "completed";
   if (status === "completed") { wlField("wlProgressLabel").textContent = "100%";  }
   else wlField("wlProgressLabel").textContent = `${wlField("wlProgressEdit").value}%`;
@@ -307,39 +309,144 @@ for (const id of ["wlFrom", "wlTo"]) {
   });
 }
 
-let wlPrinting = false;
-async function printWorklist() {
-  if (wlPrinting) return;
-  wlPrinting = true;
-  const report = document.createElement("section");
-  report.id = "wlPrintReport";
-  function finish() {
-    report.remove();
-    document.body.classList.remove("printing-worklist");
-    wlPrinting = false;
+// The export form takes a copy of the current filters so changing the report
+// period doesn't change the work queue underneath.
+const wlPdfFields = {
+  q: ["Search", "wlSearch"], status: ["Status", "wlStatus"],
+  category: ["Category", "wlCategory"], priority: ["Priority", "wlPriority"],
+  assigned_to: ["Assigned to", "wlAssignee"], date_from: ["Received from", "wlFrom"],
+  date_to: ["Received to", "wlTo"], overdue: ["Overdue only", "wlOverdue"],
+  archived: ["Archived work", "wlArchived"]
+};
+function printWorklist() {
+  let modal = wlField("wlPdfModal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "wlPdfModal";
+    modal.className = "modal-backdrop no-print";
+    modal.innerHTML = '<section class="modal wl-export" role="dialog" aria-modal="true" aria-labelledby="wlPdfTitle"><button type="button" class="modal-close" aria-label="Close" onclick="closeModal(\'wlPdfModal\')">✕</button><h2 id="wlPdfTitle">Export Worklist PDF</h2><form><div class="wl-export-fields"></div><p role="status"></p><div class="modal-actions"><button type="button" class="btn" data-reset>Clear filters</button><button class="btn btn-primary">Download PDF</button></div></form></section>';
+    wlField("appShell").appendChild(modal);
+    modal.querySelector("form").addEventListener("submit", downloadWorklistPdf);
+    modal.querySelector("[data-reset]").onclick = () => {
+      for (const input of modal.querySelectorAll("[name]")) {
+        if (input.type === "checkbox") input.checked = false;
+        else input.value = "";
+      }
+    };
   }
+  const fields = modal.querySelector(".wl-export-fields");
+  fields.replaceChildren();
+  for (const [key, [title, id]] of Object.entries(wlPdfFields)) {
+    const original = wlField(id);
+    const input = original.cloneNode(true);
+    input.removeAttribute("id");
+    input.name = key;
+    input.value = original.value;
+    const label = document.createElement("label");
+    if (input.type === "checkbox") {
+      input.checked = original.checked;
+      label.className = "wl-export-check";
+      label.append(input, title);
+    } else {
+      input.className = original.tagName === "SELECT" ? "select" : "input";
+      label.append(title, input);
+    }
+    fields.append(label);
+  }
+  modal.querySelector('[role="status"]').textContent = "";
+  modal.classList.remove("hidden");
+  fields.querySelector("input").focus();
+}
+
+// Draw names and work descriptions using browser fonts for Hindi and English.
+function buildWorklistPdf(rows, subtitle) {
+  if (!window.jspdf?.jsPDF) throw Error("PDF is still loading. Please try again.");
+  const doc = new window.jspdf.jsPDF({unit:"mm",format:"a4",compress:true});
+  const canvas = document.createElement("canvas");
+  canvas.width = 1240; canvas.height = 1754;
+  const ctx = canvas.getContext("2d");
+  const left = 60, right = 1180, bottom = 1630;
+  const cols = [60, 455, 665, 925, 1180];
+  let y, pages = 0;
+  function ink(value, x, baseline, size=22, color="#431407", bold=false) {
+    ctx.font = (bold ? "600 " : "") + size + "px sans-serif";
+    ctx.fillStyle = color;
+    ctx.fillText(value, x, baseline);
+  }
+  function wrap(value, width) {
+    const lines = []; let line = "";
+    for (const ch of Array.from(String(value || "—"))) {
+      if (ch === "\n" || (line && ctx.measureText(line + ch).width > width)) {
+        lines.push(line); line = "";
+      }
+      if (ch !== "\n") line += ch;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+  function begin() {
+    pages++;
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,1240,1754);
+    ctx.fillStyle="#9a3412";ctx.fillRect(0,0,1240,160);
+    ink("SpotNet Services",left,58,27,"#ffedd5");ink("Worklist report",left,121,52,"#fff",true);
+    ink(wlDate(wlToday()),960,108,24,"#fff");
+    y=208;
+    ctx.font="22px sans-serif";
+    for (const line of wrap(subtitle,right-left)) { ink(line,left,y); y+=30; }
+    y+=14;
+    ctx.fillStyle="#fff0db";ctx.fillRect(left,y,right-left,52);
+    ["Work / customer","Status / progress","Assignee / priority","Received / deadline"].forEach((h,i)=>ink(h,cols[i]+9,y+33,20,"#9a3412",true));
+    y+=52;
+  }
+  function flush() {
+    ink("SpotNet Services",left,1698,18,"#9a3412");ink("Page "+pages,1070,1698,19,"#9a3412");
+    if (pages>1) doc.addPage();
+    doc.addImage(canvas.toDataURL("image/jpeg",0.91),"JPEG",0,0,210,297);
+  }
+  begin();
+  for (const row of rows) {
+    ctx.font="22px sans-serif";
+    const values=[[row.title,row.customer],[wlLabelStatus(row.status),row.progress+"%"],[row.assigned_to,row.priority],[wlDate(row.received_on),wlDate(row.due_date)]];
+    const cells=values.map((parts,i)=>parts.flatMap(v=>wrap(v,cols[i+1]-cols[i]-22)));
+    const height=Math.max(...cells.map(v=>v.length))*30+24;
+    if(y+height>bottom) { flush();begin(); }
+    cells.forEach((lines,i)=>lines.forEach((v,j)=>ink(v,cols[i]+9,y+32+j*30,22,j===0?"#431407":"#79462e")));
+    y+=height; ctx.fillStyle="#f4d8b7";ctx.fillRect(left,y-1,right-left,1);
+  }
+  flush();return doc;
+}
+
+async function downloadWorklistPdf(event) {
+  event.preventDefault();
+  const form=event.currentTarget, button=form.querySelector(".btn-primary"), message=form.querySelector('[role="status"]');
+  if(button.disabled) return;
+  button.disabled=true; message.textContent="Preparing PDF…";
   try {
-    const query = wlQuery();
-    query.set("page_size", "100");
-    const items = [];
-    let page = 1;
-    let pages;
-    do {
-      query.set("page", String(page));
-      const result = await wlJson("/api/worklist?" + query);
-      items.push(...result.items);
-      pages = result.pages;
+    const params=new URLSearchParams(), summary=[];
+    for(const [key,[label]] of Object.entries(wlPdfFields)) {
+      const input=form.elements.namedItem(key);
+      if(input.type==="checkbox" ? !input.checked : !input.value.trim()) continue;
+      params.set(key,input.type==="checkbox"?"true":input.value.trim());
+      summary.push(input.type==="checkbox"?label:label+": "+(key==="status"?wlLabelStatus(input.value):input.value.trim()));
+    }
+    if(params.get("date_from") && params.get("date_to") && params.get("date_from")>params.get("date_to")) throw Error("Received to must be on or after Received from.");
+    params.set("page_size","100");
+    const rows=[];let page=1;
+    while(true) {
+      params.set("page",String(page));
+      const result=await wlJson("/api/worklist?"+params);
+      rows.push(...result.items);
+      if(page>=result.pages)break;
       page++;
-    } while (page <= pages);
-    if (!items.length) { workNotice("No matching work to export."); finish(); return; }
-    if (activeTab !== "worklist" || wlField("appShell").classList.contains("hidden")) { finish(); return; }
-    const rows = items.map(item => {
-      const values = [item.title, item.customer, wlLabelStatus(item.status), item.progress + "%", item.assigned_to, wlDate(item.received_on), wlDate(item.due_date)];
-      return "<tr>" + values.map(v => "<td>" + escapeHtml(v || "—") + "</td>").join("") + "</tr>";
-    });
-    report.innerHTML = '<h1>SpotNet Services · Worklist</h1><p>' + items.length + ' work items · ' + escapeHtml(wlDate(wlToday())) + '</p><table><thead><tr><th>Work</th><th>Customer</th><th>Status</th><th>Progress</th><th>Assigned to</th><th>Received</th><th>Deadline</th></tr></thead><tbody>' + rows.join("") + '</tbody></table>';
-    document.body.appendChild(report);
-    document.body.classList.add("printing-worklist");
-    _runPrintWithCleanup(finish, 60);
-  } catch (error) { finish(); workNotice(error.message); }
+    }
+    if(!rows.length) throw Error("No work matches these filters.");
+    if(wlField("appShell").classList.contains("hidden") || wlField("wlPdfModal").classList.contains("hidden")) return;
+    const pdf=buildWorklistPdf(rows,[rows.length+" work items",...summary].join("  ·  "));
+    const filename="SpotNet-Worklist-"+wlToday()+".pdf";
+    if(typeof window.AndroidBridge?.sharePdfAndText==="function") {
+      window.AndroidBridge.sharePdfAndText(pdf.output("datauristring").split(",")[1],filename,"SpotNet Worklist","");
+    } else { pdf.save(filename); }
+    message.textContent="PDF ready · "+rows.length+" items";
+  } catch(error) { message.textContent=error.message; }
+  finally { button.disabled=false; }
 }

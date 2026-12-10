@@ -93,7 +93,7 @@ def build_router(require_auth):
                   category: Category | None = None, priority: Priority | None = None,
                   assigned_to: str = Query('', max_length=200), date_from: date | None = None,
                   date_to: date | None = None, archived: bool = False, overdue: bool = False,
-                  page: int = Query(1, ge=1), page_size: int = Query(12, ge=1, le=100)):
+                  page: int = Query(1, ge=1), page_size: int = Query(10, ge=1, le=100)):
         if date_from and date_to and date_from > date_to:
             raise HTTPException(422, 'The end date must be on or after the start date')
         return _call(storage.listing, q=q.strip(), status=status or '', category=category or '',
