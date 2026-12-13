@@ -224,6 +224,22 @@ def archive(work_id, version, archived):
         return _detail(conn, work_id)
 
 
+def delete(work_id, version):
+    ensure_schema()
+    with transaction() as conn:
+        row = _item(conn, work_id)
+        if row["version"] != version:
+            raise WorklistError(409, "This work changed on another device. Reload it before deleting.")
+        if not row["archived"]:
+            raise WorklistError(409, "Archive work before deleting it permanently.")
+        conn.execute("DELETE FROM worklist_checklist WHERE work_id = ?", (work_id,))
+        conn.execute("DELETE FROM worklist_history WHERE work_id = ?", (work_id,))
+        cur = conn.execute("DELETE FROM worklist_items WHERE id = ? AND version = ?", (work_id, version))
+        if cur.rowcount != 1:
+            raise WorklistError(409, "This work changed on another device. Reload it before deleting.")
+        return {"deleted": True, "id": work_id}
+
+
 def listing(*, q="", status="", category="", priority="", assigned_to="", date_from="", date_to="", archived=False, overdue=False, page=1, page_size=10):
     ensure_schema()
     today = datetime.now(db.IST).date().isoformat()

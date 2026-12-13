@@ -503,11 +503,12 @@
     /* Mobile Responsive View (keeps PC view unchanged) */
     @media (max-width: 720px) {
       .container { padding: 6px; }
-      .topbar { padding: 9px 10px; gap: 8px; margin-bottom: 8px; }
+      .topbar { padding: 9px 10px; gap: 7px; margin-bottom: 8px; }
       .brand-group { width: 100%; justify-content: space-between; gap: 6px; }
+      .brand { width: 100%; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 8px; }
       .brand h1 { font-size: 14.5px; }
-      .tabs { gap: 2px; padding: 2px; }
-      .tab-btn { padding: 4px 6px; font-size: 10.5px; }
+      .tabs { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; }
+      .tab-btn { padding: 5px 2px; font-size: 10px; text-align: center; }
       .actions { width: 100%; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
       .actions .btn {
         display: flex;
@@ -639,8 +640,8 @@
       }
       .no-print, .lock-screen, .modal-backdrop { display: none !important; }
       .container { max-width: 100% !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
-      #invoicesTab { display: block !important; }
-      #analyticsTab, #ledgerTab { display: none !important; }
+      body:not(.printing-worklist):not(.printing-analytics):not(.printing-ledger):not(.printing-ledger-stmt):not(.printing-bill) #invoicesTab { display: block !important; }
+      #analyticsTab, #ledgerTab, #worklistTab { display: none !important; }
       .print-header {
         display: block;
         text-align: center;
@@ -736,20 +737,24 @@
       body.printing-bill .bill-footer div[style*="margin:8px"] { margin: 12px 0 !important; }
       body.printing-bill .bill-footer div[style*="margin-top:8px"] { margin-top: 12px !important; }
       body.printing-analytics .print-header,
-      body.printing-ledger .print-header { display: none !important; }
+      body.printing-ledger .print-header,
+      body.printing-worklist .print-header { display: none !important; }
       body.printing-analytics #invoicesTab,
-      body.printing-analytics #ledgerTab { display: none !important; }
+      body.printing-analytics #ledgerTab,
+      body.printing-analytics #worklistTab { display: none !important; }
       body.printing-analytics #analyticsTab { display: block !important; }
       body.printing-analytics #analyticsTab button { display: none !important; }
       body.printing-analytics .ana-inv-head,
-      body.printing-analytics .ledger-ana-head {
+      body.printing-analytics .ledger-ana-head,
+      body.printing-analytics .wl-ana-head {
         display: flex !important;
         justify-content: center !important;
         text-align: center !important;
         margin-bottom: 8px !important;
       }
       body.printing-analytics .ana-inv-head h3,
-      body.printing-analytics .ledger-ana-head h3 {
+      body.printing-analytics .ledger-ana-head h3,
+      body.printing-analytics .wl-ana-head h3 {
         width: 100%;
         text-align: center !important;
         font-size: 13pt !important;
@@ -769,6 +774,7 @@
       body.printing-analytics .panel { box-shadow: none !important; padding: 10px !important; }
       body.printing-ledger #invoicesTab,
       body.printing-ledger #analyticsTab,
+      body.printing-ledger #worklistTab,
       body.printing-ledger .ledger-no-print { display: none !important; }
       body.printing-ledger #ledgerTab { display: block !important; }
       body.printing-ledger .ledger-print-header {
@@ -1449,6 +1455,34 @@
           <div id="laTopPending"></div>
         </div>
       </div>
+
+      <hr class="analytics-divider" />
+      <div class="ledger-ana-head wl-ana-head">
+        <h3>🗂 Worklist Summary (<span id="waPeriodLbl">Active</span>)</h3>
+        <button type="button" class="btn btn-sm" onclick="switchTab('worklist')">Open Worklist →</button>
+      </div>
+      <div class="analytics-grid">
+        <div class="stat-card">
+          <div class="stat-label">📋 Active Work</div>
+          <div class="stat-val" id="waTotal">0</div>
+          <div class="stat-sub" id="waSubTotal">0 overdue</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">⏳ Pending</div>
+          <div class="stat-val" style="color:#b45309;" id="waPending">0</div>
+          <div class="stat-sub" id="waInProgress">0 in progress</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">✅ Completed</div>
+          <div class="stat-val text-green" id="waCompleted">0</div>
+          <div class="stat-sub" id="waCompleteRate">0% done</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">⚠️ Overdue</div>
+          <div class="stat-val text-red" id="waOverdue">0</div>
+          <div class="stat-sub" id="waClosedOther">0 rejected/cancelled</div>
+        </div>
+      </div>
     </div>
 
     <!-- TAB 3: Independent Business Ledger (Parties, CRUD, Due / Paid / Part-Pay / WA Hisab) -->
@@ -1913,7 +1947,8 @@
 
   async function handleTopbarRefresh() {
     if (activeTab === "worklist") {
-      await loadWorklist();
+      const ok = await loadWorklist();
+      if (ok) showToast("Worklist refreshed");
       return;
     }
     if (activeTab === "ledger") {
@@ -1925,7 +1960,7 @@
       return;
     }
     if (activeTab === "analytics") {
-      await Promise.all([refreshAnalyticsOnly(), loadLedgerAnalytics()]);
+      await Promise.all([refreshAnalyticsOnly(), loadLedgerAnalytics(), loadWorklistAnalytics()]);
       showToast("Analytics refreshed");
       return;
     }
@@ -1997,6 +2032,7 @@
     if (isAna) {
       refreshAnalyticsOnly();
       loadLedgerAnalytics();
+      loadWorklistAnalytics();
     } else if (isLed) {
       if (typeof _fitLedgerSelects === "function") _fitLedgerSelects();
       loadLedger();
@@ -3638,6 +3674,31 @@
     } catch (_) {}
   }
 
+  async function loadWorklistAnalytics() {
+    try {
+      const res = await api("/api/worklist?page_size=1");
+      if (!res.ok) return;
+      const data = await res.json();
+      const st = data.stats || {};
+      const total = Number(st.total || 0);
+      const pending = Number(st.received || 0) + Number(st.accepted || 0) + Number(st.on_hold || 0);
+      const inProg = Number(st.in_progress || 0);
+      const comp = Number(st.completed || 0);
+      const rejCan = Number(st.rejected || 0) + Number(st.cancelled || 0);
+      const overdue = Number(st.overdue || 0);
+      const pct = total > 0 ? Math.round((comp / total) * 100) : 0;
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      set("waTotal", total);
+      set("waSubTotal", `${overdue} overdue`);
+      set("waPending", pending);
+      set("waInProgress", `${inProg} in progress`);
+      set("waCompleted", comp);
+      set("waCompleteRate", `${pct}% done`);
+      set("waOverdue", overdue);
+      set("waClosedOther", `${rejCan} rejected/cancelled`);
+    } catch (_) {}
+  }
+
   async function loadLedger(resetPage = false) {
     if (resetPage) ledgerPage = 1;
     const search = document.getElementById("ledgerSearchInput").value.trim();
@@ -4032,8 +4093,8 @@
     });
   }
 
-  function openSensitiveConfirm({ kind, id = null, year = "", title = "Confirm?", sub = "", danger = true }) {
-    pendingDeleteTarget = { kind, id, year };
+  function openSensitiveConfirm({ kind, id = null, year = "", version = null, title = "Confirm?", sub = "", danger = true }) {
+    pendingDeleteTarget = { kind, id, year, version };
     const titleEl = document.getElementById("ldTitle");
     const yesBtn = document.getElementById("ldYesBtn");
     titleEl.textContent = title;
@@ -4104,6 +4165,13 @@
           showToast("Full balance settled (Marked Paid)");
           await openPartyLedger(tgt.id, false);
           loadLedger();
+        }
+        return;
+      }
+
+      if (tgt.kind === "wl_delete") {
+        if (typeof window._wlDeleteConfirmed === "function") {
+          await window._wlDeleteConfirmed(tgt.id, tgt.version);
         }
         return;
       }

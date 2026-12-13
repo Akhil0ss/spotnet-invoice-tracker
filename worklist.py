@@ -117,4 +117,8 @@ def build_router(require_auth):
     def archive_work(work_id: UUID, body: ArchiveWork):
         return _call(storage.archive, str(work_id), body.version, body.archived)
 
+    @router.delete('/{work_id}')
+    def delete_work(work_id: UUID, version: int = Query(..., ge=1)):
+        return _call(storage.delete, str(work_id), version)
+
     return router
