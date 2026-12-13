@@ -1,100 +1,69 @@
-/* Worklist — unified with SpotNet Services (Invoices / Analytics / Ledger) design system */
+/* Worklist — unified sleek SpotNet layout matching Invoices & Ledger */
 .wl-shell { color: var(--text); min-width: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.wl-feedback { margin: 4px 0; color: var(--muted); font-size: 12px; font-weight: 600; }
-.wl-feedback:empty { display: none; }
 
-/* Summary KPI Strip matching .stat-card */
-.wl-stats {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.wl-stat {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--orange);
-  border-radius: 10px;
-  padding: 9px 8px;
-  text-align: center;
-  box-shadow: 0 3px 10px rgba(234, 88, 12, 0.06);
-  cursor: pointer;
-  transition: transform 0.12s, background 0.15s, border-color 0.15s;
-}
-.wl-stat:hover { background: #fffbeb; transform: translateY(-1px); border-color: var(--orange); }
-.wl-stat.is-active { background: #ffedd5; border-color: var(--orange-dark); box-shadow: 0 4px 12px rgba(234, 88, 12, 0.16); }
-.wl-stat span { display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
-.wl-stat strong { display: block; margin-top: 3px; color: var(--orange-dark); font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.wl-stat[data-kpi="completed"] { border-top-color: #16a34a; }
-.wl-stat[data-kpi="completed"] strong { color: #15803d; }
-.wl-stat[data-kpi="in_progress"] { border-top-color: #2563eb; }
-.wl-stat[data-kpi="in_progress"] strong { color: #1d4ed8; }
-.wl-stat[data-kpi="pending"] { border-top-color: #f59e0b; }
-.wl-stat[data-kpi="pending"] strong { color: #b45309; }
-.wl-stat[data-kpi="rejected"], .wl-stat[data-kpi="overdue"] { border-top-color: #dc2626; }
-.wl-stat[data-kpi="rejected"] strong, .wl-stat[data-kpi="overdue"] strong { color: #dc2626; }
-
-/* Filter Bar matching .filters / .ledger-filters */
+/* Sleek inline filter bar matching .ledger-filters */
 .wl-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 7px;
-  padding: 9px 12px;
+  align-items: center;
   margin-bottom: 10px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  padding: 9px 12px;
   border-radius: 10px;
+  border: 1px solid var(--border);
   box-shadow: 0 3px 10px rgba(234, 88, 12, 0.06);
 }
-.wl-filter-row { display: grid; align-items: stretch; gap: 7px; min-width: 0; }
-.wl-first { grid-template-columns: minmax(170px, 1.7fr) repeat(4, minmax(100px, 1fr)); }
-.wl-second { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.wl-filter-row > .input,
-.wl-filter-row > .select {
-  min-width: 0;
-  width: 100%;
-  height: 33px;
-  border-radius: 7px;
-}
-.wl-filters input[type="search"]:focus-visible,
-.wl-filters select:focus-visible {
-  outline: 2px solid var(--orange);
-  outline-offset: 1px;
-}
-.wl-filter-row .wl-date,
-.wl-filter-row .wl-filter-check {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
+.wl-search { flex: 1 1 175px; min-width: 140px; }
+.wl-filters .select { flex: 0 0 auto; width: auto; max-width: 100%; }
+.wl-date-wrap {
   position: relative;
-  margin: 0;
-  height: 33px;
-  min-width: 0;
-  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+  background: #fffbeb;
   border: 1px solid var(--border);
   border-radius: 7px;
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
+  padding: 5px 8px;
   cursor: pointer;
   white-space: nowrap;
 }
-.wl-date span { overflow: hidden; text-overflow: ellipsis; }
-.wl-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; box-sizing: border-box; }
-.wl-date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
-.wl-date:focus-within,
-.wl-filter-row .wl-filter-check:has(:checked),
-.wl-date.has-value {
-  background: #ffedd5;
-  border-color: var(--orange);
-  color: var(--orange-dark);
+.wl-date-wrap.has-value { background: #ffedd5; border-color: var(--orange); color: var(--orange-dark); }
+.wl-date-wrap input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.wl-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 3px 4px;
 }
-.wl-filter-check input { margin: 0; accent-color: var(--orange-dark); width: 14px; height: 14px; }
+.wl-inline-check input { margin: 0; accent-color: var(--orange-dark); width: 14px; height: 14px; cursor: pointer; }
+.wl-inline-check:has(:checked) { color: var(--orange-dark); font-weight: 700; }
 
-/* Table matching Invoices & Ledger */
+/* Slim summary strip matching #ledgerMiniBar */
+.wl-mini-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.wl-kpi-link {
+  background: none;
+  border: none;
+  padding: 1px 4px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 5px;
+  font-weight: 600;
+}
+.wl-kpi-link:hover { background: #ffedd5; color: var(--orange-dark); }
+.wl-kpi-link.is-active { background: #ffedd5; color: var(--orange-dark); font-weight: 800; text-decoration: underline; }
+
+/* Sleek table matching Invoices & Ledger */
 .wl-table-wrap {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -104,7 +73,7 @@
 }
 .wl-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .wl-table th {
-  padding: 8px 9px;
+  padding: 7px 9px;
   background: linear-gradient(90deg, #ffedd5, #fef3c7);
   color: #9a3412;
   border-bottom: 1px solid #fed7aa;
@@ -116,7 +85,7 @@
   letter-spacing: 0.04em;
 }
 .wl-table td {
-  padding: 8px 9px;
+  padding: 7px 9px;
   border-bottom: 1px solid #fed7aa;
   vertical-align: middle;
 }
@@ -134,8 +103,8 @@
   display: block;
   color: var(--text);
   font-weight: 700;
-  font-size: 13px;
-  line-height: 1.28;
+  font-size: 12.5px;
+  line-height: 1.25;
   white-space: normal;
   word-break: break-word;
   overflow: visible;
@@ -147,19 +116,20 @@
   display: block;
   margin-top: 2px;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.3;
+  font-size: 10.5px;
+  line-height: 1.25;
   white-space: normal;
   word-break: break-word;
   overflow: visible;
   text-overflow: clip;
 }
+.wl-mob-extra { display: none; }
 
 .wl-pill {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
-  padding: 3px 8px;
+  padding: 2px 7px;
   background: #fff7ed;
   border: 1px solid var(--border);
   color: #9a3412;
@@ -177,16 +147,16 @@
 .wl-priority-normal { color: #9a3412; background: #fffbeb; border-color: var(--border); }
 .wl-priority-low { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
 
-.wl-progress { min-width: 90px; }
-.wl-progress-track { height: 7px; background: #ffedd5; border-radius: 99px; overflow: hidden; }
+.wl-progress { min-width: 82px; }
+.wl-progress-track { height: 6px; background: #ffedd5; border-radius: 99px; overflow: hidden; }
 .wl-progress-fill { height: 100%; background: linear-gradient(90deg, #ea580c, #facc15); border-radius: 99px; }
 .wl-row-completed .wl-progress-fill { background: #16a34a; }
-.wl-progress small { display: block; margin-top: 3px; color: var(--muted); font-size: 10.5px; font-weight: 600; }
+.wl-progress small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; font-weight: 600; }
 
-.wl-row-actions { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; justify-content: flex-end; }
-.wl-row-actions .btn-sm { min-height: 27px; padding: 2px 7px; font-size: 11px; }
-.wl-wa-btn { width: 28px; height: 27px; padding: 0 !important; }
-.wl-empty { padding: 36px 16px !important; color: var(--muted); text-align: center; font-weight: 600; }
+.wl-row-actions { display: inline-flex; flex-wrap: nowrap; gap: 4px; align-items: center; justify-content: flex-end; }
+.wl-row-actions .btn-sm { min-height: 26px; padding: 2px 7px; font-size: 11px; }
+.wl-wa-btn { width: 27px; height: 26px; padding: 0 !important; }
+.wl-empty { padding: 30px 14px !important; color: var(--muted); text-align: center; font-weight: 600; }
 
 /* Modals matching .modal / .stmt-modal */
 .wl-modal { max-width: 760px; width: 100%; min-width: 0; max-height: 92vh; overflow-y: auto; overflow-x: hidden; }
@@ -220,7 +190,7 @@
 .wl-check-view { display: flex; align-items: flex-start; gap: 7px; margin: 5px 0; font-size: 12px; }
 .wl-check-view input { accent-color: var(--orange); margin-top: 2px; }
 
-/* Export / PDF modal matching SpotNet */
+/* Export / PDF modal */
 .wl-export { max-width: 470px; width: 100%; max-height: 92vh; overflow: auto; }
 .wl-export-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
 .wl-export-fields label { display: grid; gap: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; min-width: 0; }
@@ -231,54 +201,30 @@
 .wl-export [role="status"] { font-size: 12px; color: var(--muted); font-weight: 600; margin: 8px 0 0; }
 .wl-export [role="status"]:empty { display: none; }
 
-@media (max-width: 920px) {
-  .wl-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .wl-first { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wl-first .wl-search { grid-column: 1 / -1; }
-}
-
+/* Mobile sleek table & inline filter parity with Ledger/Invoices (no boxy cards) */
 @media (max-width: 720px) {
-  .wl-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
-  .wl-stat { padding: 7px 4px; }
-  .wl-stat span { font-size: 9.5px; }
-  .wl-stat strong { font-size: 16px; margin-top: 2px; }
-
   .wl-filters { padding: 6px; gap: 5px; margin-bottom: 8px; }
-  .wl-filter-row { gap: 5px; }
-  .wl-first { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wl-first .wl-search { grid-column: 1 / -1; }
-  .wl-second { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wl-filter-row > .input,
-  .wl-filter-row > .select,
-  .wl-filter-row .wl-date,
-  .wl-filter-row .wl-filter-check { height: 31px; font-size: 11px; padding: 4px 6px; }
+  .wl-search { flex: 1 1 100%; min-width: 0; font-size: 11px; padding: 5px 8px; }
+  .wl-filters .select { flex: 1 1 calc(50% - 4px); min-width: 0; font-size: 11px; padding: 5px 4px; }
+  .wl-date-wrap { font-size: 10.5px; padding: 4px 6px; }
+  .wl-inline-check { font-size: 10.5px; }
 
-  .wl-table-wrap { overflow: visible; border: 0; background: transparent; box-shadow: none; }
-  .wl-table, .wl-table tbody { display: block; width: 100%; }
-  .wl-table thead { display: none; }
-  .wl-table tr {
-    display: block;
-    margin: 0 0 8px;
-    padding: 9px 10px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface);
-    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.06);
-  }
-  .wl-table tr.wl-row-completed { background: #f0fdf4; border-color: #86efac; }
-  .wl-table tr.wl-row-rejected,
-  .wl-table tr.wl-row-cancelled,
-  .wl-table tr.wl-row-overdue { background: #fef2f2; border-color: #fca5a5; }
-  .wl-table tr.wl-row-on_hold { background: #fffbeb; border-color: #fcd34d; }
-  .wl-table td { display: block; padding: 2.5px 0; border: 0; background: transparent !important; }
-  .wl-table td:empty { display: none; }
-  .wl-sr { display: none !important; }
-  .wl-table td[data-label] { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .wl-table td[data-label]:before { content: attr(data-label); flex: 0 0 74px; color: var(--muted); font-size: 10px; font-weight: 600; }
-  .wl-table td:nth-child(2) { padding-bottom: 5px; border-bottom: 1px dashed #fed7aa; margin-bottom: 4px; }
-  .wl-progress { min-width: 0; flex: 1; }
-  .wl-row-actions { padding-top: 6px !important; justify-content: flex-start; flex-wrap: wrap; }
-  .wl-row-actions .btn-sm { min-height: 30px; padding: 3px 9px; font-size: 11px; }
+  #wlMiniBar { padding: 6px 8px; font-size: 11px; gap: 6px; margin-bottom: 8px; }
+
+  .wl-table-wrap { overflow-x: hidden; }
+  .wl-table { font-size: 11px; }
+  .wl-table th, .wl-table td { padding: 6px 4px; }
+  .wl-table th { font-size: 9.5px; letter-spacing: 0; }
+  .wl-col-hide-mob { display: none !important; }
+  .wl-mob-extra { display: block; margin-top: 2px; font-size: 9.5px; color: var(--muted); }
+  .wl-work-title { font-size: 11.5px; }
+  .wl-subline { font-size: 9.5px; }
+  .wl-pill { font-size: 9.5px; padding: 1.5px 5px; }
+  .wl-progress { min-width: 58px; }
+  .wl-progress small { font-size: 9px; }
+  .wl-row-actions { flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
+  .wl-row-actions .btn-sm { min-height: 24px; padding: 1px 5px; font-size: 10px; }
+  .wl-wa-btn { width: 24px; height: 24px; }
 
   #wlEditorModal, #wlDetailModal, #wlPdfModal { padding: 8px; }
   .wl-modal, .wl-export { max-width: calc(100vw - 16px); padding: 13px 11px; }
@@ -292,7 +238,7 @@
   .wl-span-2 { grid-column: auto; }
 }
 
-/* Native A4 Print Report (#wlPrintReport — matches Invoices, Ledger & Analytics print) */
+/* Native A4 Print Report (#wlPrintReport — matches Invoices & Ledger print) */
 #wlPrintReport { display: none; }
 @media print {
   body.printing-worklist > :not(#wlPrintReport) { display: none !important; }

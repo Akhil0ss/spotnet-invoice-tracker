@@ -1,25 +1,24 @@
 document.getElementById("appShell").insertAdjacentHTML("beforeend", `
 <!-- TAB 4: Worklist (independent field-work tracking matching SpotNet design) -->
 <div id="worklistTab" class="hidden wl-shell no-print">
-  <div id="wlStats" class="wl-stats" aria-label="Work summary"></div>
   <div class="wl-feedback sr-only" id="wlFeedback" role="status"></div>
   <div class="wl-filters no-print">
-    <div class="wl-filter-row wl-first">
-      <input aria-label="Search work" id="wlSearch" class="input wl-search" type="search" placeholder="Search work, customer, phone, area..." autocomplete="off" />
-      <select aria-label="Status" id="wlStatus" class="select"><option value="">All Status</option><option value="received">Received</option><option value="accepted">Accepted</option><option value="in_progress">In progress</option><option value="on_hold">On hold</option><option value="completed">Completed</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option></select>
-      <select aria-label="Category" id="wlCategory" class="select"><option value="">All Category</option><option>Broadband</option><option>CCTV</option><option>Website / Software</option><option>Other</option></select>
-      <select aria-label="Priority" id="wlPriority" class="select"><option value="">All Priority</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
-      <select aria-label="Assignee" id="wlAssignee" class="select"><option value="">All Assignee</option></select>
-    </div>
-    <div class="wl-filter-row wl-second">
-      <label class="wl-date"><span>Received from</span><input aria-label="Received from" id="wlFrom" type="date"></label>
-      <label class="wl-date"><span>To</span><input aria-label="Received to" id="wlTo" type="date"></label>
-      <label class="wl-filter-check"><input id="wlOverdue" type="checkbox" /> Overdue</label>
-      <label class="wl-filter-check"><input id="wlArchived" type="checkbox" /> Archived</label>
-    </div>
+    <input aria-label="Search work" id="wlSearch" class="input wl-search" type="search" placeholder="Search work, customer, phone, area..." autocomplete="off" />
+    <select aria-label="Status" id="wlStatus" class="select"><option value="">All Status</option><option value="received">Received</option><option value="accepted">Accepted</option><option value="in_progress">In progress</option><option value="on_hold">On hold</option><option value="completed">Completed</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option></select>
+    <select aria-label="Category" id="wlCategory" class="select"><option value="">All Category</option><option>Broadband</option><option>CCTV</option><option>Website / Software</option><option>Other</option></select>
+    <select aria-label="Priority" id="wlPriority" class="select"><option value="">All Priority</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
+    <select aria-label="Assignee" id="wlAssignee" class="select"><option value="">All Assignee</option></select>
+    <label class="wl-date-wrap"><span>From</span><input aria-label="Received from" id="wlFrom" type="date"></label>
+    <label class="wl-date-wrap"><span>To</span><input aria-label="Received to" id="wlTo" type="date"></label>
+    <label class="wl-inline-check"><input id="wlOverdue" type="checkbox" /> Overdue</label>
+    <label class="wl-inline-check"><input id="wlArchived" type="checkbox" /> Archived</label>
+  </div>
+  <div id="wlMiniBar" class="ledger-mini-bar">
+    <div id="wlStats" class="wl-mini-links" aria-label="Work summary"></div>
+    <span id="wlMiniRight" style="color:var(--orange-dark);font-size:11px;"></span>
   </div>
   <div class="wl-table-wrap">
-    <table class="wl-table"><thead><tr><th class="wl-sr">Sr.</th><th>Work / customer</th><th>Status</th><th>Priority</th><th>Progress</th><th>Assigned</th><th>Deadline</th><th style="text-align:right">Actions</th></tr></thead><tbody id="wlRows"><tr><td colspan="8" class="wl-empty">Loading worklist...</td></tr></tbody></table>
+    <table class="wl-table"><thead><tr><th class="wl-sr wl-col-hide-mob">Sr.</th><th>Work / Customer</th><th>Status</th><th class="wl-col-hide-mob">Priority</th><th class="wl-col-hide-mob">Assigned</th><th class="wl-col-hide-mob">Deadline</th><th style="text-align:right">Actions</th></tr></thead><tbody id="wlRows"><tr><td colspan="7" class="wl-empty">Loading worklist...</td></tr></tbody></table>
   </div>
   <div class="pagination wl-pager"><span id="wlPageInfo">Showing 0-0 of 0</span><div class="page-btns"><button id="wlPrev" class="btn btn-sm" onclick="changeWorkPage(-1)">← Prev</button><span id="wlPageLabel">Page 1 / 1</span><button id="wlNext" class="btn btn-sm" onclick="changeWorkPage(1)">Next →</button></div></div>
 </div>
@@ -136,7 +135,7 @@ async function loadWorklist() {
   const params = wlQuery();
   const request = ++wlRequestSeq;
   const tbody = wlField("wlRows");
-  tbody.innerHTML = '<tr><td colspan="8" class="wl-empty">Loading worklist...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="7" class="wl-empty">Loading worklist...</td></tr>';
   try {
     const data = await wlJson(`/api/worklist?${params}`);
     if (request !== wlRequestSeq) return false;
@@ -152,7 +151,7 @@ async function loadWorklist() {
     return true;
   } catch (err) {
     if (request !== wlRequestSeq) return false;
-    tbody.innerHTML = `<tr><td colspan="8" class="wl-empty">${escapeHtml(err.message)} <button class="btn btn-sm" onclick="loadWorklist()">Retry</button></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="wl-empty">${escapeHtml(err.message)} <button class="btn btn-sm" onclick="loadWorklist()">Retry</button></td></tr>`;
     wlItems = []; wlTotal = 0; wlPage = wlPages = 1;
     wlField("wlStats").innerHTML = "";
     renderWorklistPager();
@@ -186,7 +185,7 @@ function renderWorklistStats(stats) {
   const stVal = wlField("wlStatus").value;
   const isOver = wlField("wlOverdue").checked;
   const labels = [
-    ["total", "Total work", !stVal && !isOver],
+    ["total", "Total", !stVal && !isOver],
     ["pending", "Pending", stVal === "received"],
     ["in_progress", "In progress", stVal === "in_progress"],
     ["completed", "Completed", stVal === "completed"],
@@ -194,8 +193,12 @@ function renderWorklistStats(stats) {
     ["overdue", "Overdue", isOver],
   ];
   wlField("wlStats").innerHTML = labels.map(([key, label, active]) =>
-    `<div class="wl-stat${active ? " is-active" : ""}" data-kpi="${key}" title="Tap to filter by ${label}" onclick="toggleWorkKpiFilter('${key}')"><span>${label}</span><strong>${Number(viewStats[key] || 0)}</strong></div>`
-  ).join("");
+    `<button type="button" class="wl-kpi-link${active ? " is-active" : ""}" data-kpi="${key}" title="Filter by ${label}" onclick="toggleWorkKpiFilter('${key}')">${label}: <strong>${Number(viewStats[key] || 0)}</strong></button>`
+  ).join('<span style="color:#fdba74;">•</span>');
+  const rightEl = wlField("wlMiniRight");
+  if (rightEl) {
+    rightEl.textContent = wlField("wlArchived").checked ? "Archived Work" : `${wlTotal} showing`;
+  }
 }
 
 function renderWorklistAssignees(names) {
@@ -210,7 +213,7 @@ function renderWorklistRows() {
   const body = wlField("wlRows");
   if (!wlItems.length) {
     const archived = wlField("wlArchived").checked;
-    body.innerHTML = `<tr><td colspan="8" class="wl-empty">${archived ? "No archived work found." : "No work found. Add your first customer request."}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7" class="wl-empty">${archived ? "No archived work found." : "No work found. Add your first customer request."}</td></tr>`;
     return;
   }
   body.innerHTML = wlItems.map((item, idx) => {
@@ -219,6 +222,7 @@ function renderWorklistRows() {
     const rowCls = item.overdue ? "wl-row-overdue" : `wl-row-${item.status}`;
     const dueLabel = item.overdue ? `<span class="wl-pill wl-status-rejected">${escapeHtml(wlDate(item.due_date))} · overdue</span>` : escapeHtml(wlDate(item.due_date));
     const safeId = escapeHtml(item.id);
+    const mobInfo = [item.assigned_to, item.due_date ? `Due ${wlDate(item.due_date)}${item.overdue ? " !" : ""}` : ""].filter(Boolean).join(" · ");
     const actions = `<div class="wl-row-actions">
       <button class="btn btn-wa btn-sm wl-wa-btn" type="button" title="Send Status on WhatsApp" onclick="shareWorkWhatsApp('${safeId}')">${WL_WA_SVG}</button>
       <button class="btn btn-sm" type="button" onclick="showWorkDetail('${safeId}')">View</button>
@@ -227,14 +231,13 @@ function renderWorklistRows() {
         : `<button class="btn btn-sm" type="button" onclick="openWorkEditor('${safeId}')">Edit</button><button class="btn btn-sm" type="button" title="Archive" onclick="setWorkArchived('${safeId}',true)">Archive</button>`}
     </div>`;
     return `<tr class="${escapeHtml(rowCls)}">
-      <td class="wl-sr">${sr}</td>
-      <td><strong class="wl-work-title" onclick="showWorkDetail('${safeId}')">${escapeHtml(item.title)}</strong><span class="wl-subline">${escapeHtml(contact)}${item.location ? ` · ${escapeHtml(item.location)}` : ""}</span><span class="wl-subline">${escapeHtml(item.category)} · received ${escapeHtml(wlDate(item.received_on))}</span></td>
-      <td data-label="Status"><span class="wl-pill wl-status-${escapeHtml(item.status)}">${escapeHtml(wlLabelStatus(item.status))}</span></td>
-      <td data-label="Priority"><span class="wl-pill wl-priority-${escapeHtml(item.priority)}">${escapeHtml(item.priority[0].toUpperCase() + item.priority.slice(1))}</span></td>
-      <td data-label="Progress"><div class="wl-progress"><div class="wl-progress-track"><div class="wl-progress-fill" style="width:${Math.max(0, Math.min(100, item.progress))}%"></div></div><small>${item.progress}% complete</small></div></td>
-      <td data-label="Assigned">${escapeHtml(item.assigned_to || "—")}</td>
-      <td data-label="Deadline">${dueLabel}</td>
-      <td>${actions}</td>
+      <td class="wl-sr wl-col-hide-mob">${sr}</td>
+      <td><strong class="wl-work-title" onclick="showWorkDetail('${safeId}')">${escapeHtml(item.title)}</strong><span class="wl-subline">${escapeHtml(contact)}${item.location ? ` · ${escapeHtml(item.location)}` : ""}</span><span class="wl-subline">${escapeHtml(item.category)} · ${escapeHtml(wlDate(item.received_on))}</span>${mobInfo ? `<span class="wl-mob-extra">${escapeHtml(mobInfo)}</span>` : ""}</td>
+      <td><span class="wl-pill wl-status-${escapeHtml(item.status)}">${escapeHtml(wlLabelStatus(item.status))}</span><div class="wl-progress" style="margin-top:4px;"><div class="wl-progress-track"><div class="wl-progress-fill" style="width:${Math.max(0, Math.min(100, item.progress))}%"></div></div><small>${item.progress}%</small></div></td>
+      <td class="wl-col-hide-mob"><span class="wl-pill wl-priority-${escapeHtml(item.priority)}">${escapeHtml(item.priority[0].toUpperCase() + item.priority.slice(1))}</span></td>
+      <td class="wl-col-hide-mob">${escapeHtml(item.assigned_to || "—")}</td>
+      <td class="wl-col-hide-mob">${dueLabel}</td>
+      <td style="text-align:right">${actions}</td>
     </tr>`;
   }).join("");
 }

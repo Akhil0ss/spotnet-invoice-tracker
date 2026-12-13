@@ -745,16 +745,14 @@
       body.printing-analytics #analyticsTab { display: block !important; }
       body.printing-analytics #analyticsTab button { display: none !important; }
       body.printing-analytics .ana-inv-head,
-      body.printing-analytics .ledger-ana-head,
-      body.printing-analytics .wl-ana-head {
+      body.printing-analytics .ledger-ana-head {
         display: flex !important;
         justify-content: center !important;
         text-align: center !important;
         margin-bottom: 8px !important;
       }
       body.printing-analytics .ana-inv-head h3,
-      body.printing-analytics .ledger-ana-head h3,
-      body.printing-analytics .wl-ana-head h3 {
+      body.printing-analytics .ledger-ana-head h3 {
         width: 100%;
         text-align: center !important;
         font-size: 13pt !important;
@@ -1455,34 +1453,6 @@
           <div id="laTopPending"></div>
         </div>
       </div>
-
-      <hr class="analytics-divider" />
-      <div class="ledger-ana-head wl-ana-head">
-        <h3>🗂 Worklist Summary (<span id="waPeriodLbl">Active</span>)</h3>
-        <button type="button" class="btn btn-sm" onclick="switchTab('worklist')">Open Worklist →</button>
-      </div>
-      <div class="analytics-grid">
-        <div class="stat-card">
-          <div class="stat-label">📋 Active Work</div>
-          <div class="stat-val" id="waTotal">0</div>
-          <div class="stat-sub" id="waSubTotal">0 overdue</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">⏳ Pending</div>
-          <div class="stat-val" style="color:#b45309;" id="waPending">0</div>
-          <div class="stat-sub" id="waInProgress">0 in progress</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">✅ Completed</div>
-          <div class="stat-val text-green" id="waCompleted">0</div>
-          <div class="stat-sub" id="waCompleteRate">0% done</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">⚠️ Overdue</div>
-          <div class="stat-val text-red" id="waOverdue">0</div>
-          <div class="stat-sub" id="waClosedOther">0 rejected/cancelled</div>
-        </div>
-      </div>
     </div>
 
     <!-- TAB 3: Independent Business Ledger (Parties, CRUD, Due / Paid / Part-Pay / WA Hisab) -->
@@ -1960,7 +1930,7 @@
       return;
     }
     if (activeTab === "analytics") {
-      await Promise.all([refreshAnalyticsOnly(), loadLedgerAnalytics(), loadWorklistAnalytics()]);
+      await Promise.all([refreshAnalyticsOnly(), loadLedgerAnalytics()]);
       showToast("Analytics refreshed");
       return;
     }
@@ -2032,7 +2002,6 @@
     if (isAna) {
       refreshAnalyticsOnly();
       loadLedgerAnalytics();
-      loadWorklistAnalytics();
     } else if (isLed) {
       if (typeof _fitLedgerSelects === "function") _fitLedgerSelects();
       loadLedger();
@@ -3671,31 +3640,6 @@
       const res = await api(`/api/ledger?${qs}`);
       const data = await res.json();
       renderLedgerAnalyticsPanel(data);
-    } catch (_) {}
-  }
-
-  async function loadWorklistAnalytics() {
-    try {
-      const res = await api("/api/worklist?page_size=1");
-      if (!res.ok) return;
-      const data = await res.json();
-      const st = data.stats || {};
-      const total = Number(st.total || 0);
-      const pending = Number(st.received || 0) + Number(st.accepted || 0) + Number(st.on_hold || 0);
-      const inProg = Number(st.in_progress || 0);
-      const comp = Number(st.completed || 0);
-      const rejCan = Number(st.rejected || 0) + Number(st.cancelled || 0);
-      const overdue = Number(st.overdue || 0);
-      const pct = total > 0 ? Math.round((comp / total) * 100) : 0;
-      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-      set("waTotal", total);
-      set("waSubTotal", `${overdue} overdue`);
-      set("waPending", pending);
-      set("waInProgress", `${inProg} in progress`);
-      set("waCompleted", comp);
-      set("waCompleteRate", `${pct}% done`);
-      set("waOverdue", overdue);
-      set("waClosedOther", `${rejCan} rejected/cancelled`);
     } catch (_) {}
   }
 
