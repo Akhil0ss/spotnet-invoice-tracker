@@ -123,18 +123,10 @@ function workNotice(message) {
 }
 
 function _fitWlSelects() {
-  const cvs = _fitWlSelects._c || (_fitWlSelects._c = document.createElement("canvas"));
-  const ctx = cvs.getContext("2d");
+  // Status, Category, From, To share the 75% width cleanly via CSS flex; clear any stale fixed width
   ["wlStatus", "wlCategory"].forEach((id) => {
     const sel = wlField(id);
-    if (!sel || !ctx) return;
-    const cs = getComputedStyle(sel);
-    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const opt = sel.options[sel.selectedIndex];
-    const txt = opt ? opt.textContent : "";
-    const w = Math.ceil(ctx.measureText(txt).width);
-    const pad = Math.ceil((parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0));
-    sel.style.width = `${w + pad + 24}px`;
+    if (sel) sel.style.width = "";
   });
 }
 
@@ -251,8 +243,10 @@ function renderWorklistRows() {
         <span class="wl-subline">${escapeHtml(meta || wlDate(item.received_on))}${item.location ? ` · ${escapeHtml(item.location)}` : ""}</span>
       </td>
       <td>
-        <span class="wl-pill wl-status-${escapeHtml(item.status)}">${escapeHtml(wlLabelStatus(item.status))}</span>
-        <div class="wl-progress"><div class="wl-progress-track"><div class="wl-progress-fill" style="width:${Math.max(0, Math.min(100, item.progress))}%"></div></div><small>${item.progress}%</small></div>
+        <div class="wl-status-inline">
+          <span class="wl-pill wl-status-${escapeHtml(item.status)}">${escapeHtml(wlLabelStatus(item.status))}</span>
+          <span class="wl-pct">${item.progress}%</span>
+        </div>
         ${overTag}
       </td>
       <td style="text-align:right;white-space:nowrap;">
@@ -498,26 +492,34 @@ async function showWorkDetail(workId) {
     const history = item.history.length
       ? item.history.map((e) => `<div class="wl-event"><strong>${escapeHtml(e.event.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()))}</strong>${e.note ? `<div>${escapeHtml(e.note)}</div>` : ""}${workHistorySummary(e.changes) ? `<div class="wl-subline">${escapeHtml(workHistorySummary(e.changes))}</div>` : ""}<time>${escapeHtml(wlDateTime(e.created_at))}</time></div>`).join("")
       : '<span class="wl-subline">No updates yet</span>';
-    const attrs = [
-      ["Work Title", item.title],
-      ["Category", item.category],
-      ["Priority", item.priority[0].toUpperCase() + item.priority.slice(1)],
-      ["Assigned To", item.assigned_to || "—"],
-      ["Received", wlDate(item.received_on)],
-      ["Deadline", wlDate(item.due_date)],
-      ["Completed On", item.completed_at ? wlDateTime(item.completed_at) : "—"],
-    ];
     const custTop1 = [item.customer || "Customer", item.phone].filter(Boolean).join(" · ");
     const custTop2 = [item.location, `Updated ${wlDateTime(item.updated_at)}`].filter(Boolean).join("  |  ");
+    const prioTxt = item.priority[0].toUpperCase() + item.priority.slice(1);
+    const reasonOrComp = item.reason ? ["Reason", item.reason] : ["Completed", item.completed_at ? wlDateTime(item.completed_at) : "—"];
+    const workTable = `<div class="wl-detail-table-wrap"><table class="wl-detail-table">
+      <tr>
+        <td style="width:36%;"><span class="wl-dt-lbl">Work Title</span><span class="wl-dt-val">${escapeHtml(item.title)}</span></td>
+        <td style="width:20%;"><span class="wl-dt-lbl">Category</span><span class="wl-dt-val">${escapeHtml(item.category)}</span></td>
+        <td style="width:18%;"><span class="wl-dt-lbl">Priority</span><span class="wl-dt-val">${escapeHtml(prioTxt)}</span></td>
+        <td style="width:26%;"><span class="wl-dt-lbl">Assigned</span><span class="wl-dt-val">${escapeHtml(item.assigned_to || "—")}</span></td>
+      </tr>
+      <tr>
+        <td><span class="wl-dt-lbl">Received</span><span class="wl-dt-val">${escapeHtml(wlDate(item.received_on))}</span></td>
+        <td><span class="wl-dt-lbl">Deadline</span><span class="wl-dt-val">${escapeHtml(wlDate(item.due_date))}${item.overdue ? " (Overdue)" : ""}</span></td>
+        <td colspan="2"><span class="wl-dt-lbl">${escapeHtml(reasonOrComp[0])}</span><span class="wl-dt-val">${escapeHtml(reasonOrComp[1])}</span></td>
+      </tr>
+    </table></div>`;
+
     const bottomFooter = `<div class="wl-detail-footer">
-      <div class="wl-detail-footer-left">
-        <button id="wlDetailWaBtn" class="btn btn-wa btn-sm" type="button" onclick="shareWorkWhatsApp('${safeId}')">${WL_WA_SVG} WhatsApp</button>
-        ${item.archived
-          ? `<button class="btn btn-sm" type="button" onclick="setWorkArchived('${safeId}',false)">↩ Restore</button><button class="btn btn-danger btn-sm" type="button" onclick="confirmDeleteWork('${safeId}')">🗑 Delete</button>`
-          : `<button id="wlDetailEditBtn" class="btn btn-sm" type="button" onclick="closeModal('wlDetailModal');openWorkEditor('${safeId}')">✏️ Edit</button><button id="wlDetailArchBtn" class="btn btn-sm" type="button" onclick="setWorkArchived('${safeId}',true)">📦 Archive</button>`}
-      </div>
-      <button class="btn btn-sm" type="button" onclick="closeModal('wlDetailModal')">Close</button>
+      <div class="wl-df-left"><button id="wlDetailWaBtn" class="btn btn-wa btn-sm" type="button" onclick="shareWorkWhatsApp('${safeId}')">${WL_WA_SVG} WhatsApp</button></div>
+      <div class="wl-df-center">${item.archived
+        ? `<button class="btn btn-sm" type="button" onclick="setWorkArchived('${safeId}',false)">↩ Restore</button>`
+        : `<button id="wlDetailEditBtn" class="btn btn-sm" type="button" onclick="closeModal('wlDetailModal');openWorkEditor('${safeId}')">✏️ Edit</button>`}</div>
+      <div class="wl-df-right">${item.archived
+        ? `<button class="btn btn-danger btn-sm" type="button" onclick="confirmDeleteWork('${safeId}')">🗑 Delete</button>`
+        : `<button id="wlDetailArchBtn" class="btn btn-sm" type="button" onclick="setWorkArchived('${safeId}',true)">📦 Archive</button>`}</div>
     </div>`;
+
     wlField("wlDetailContent").innerHTML = `
       <div class="wl-detail-head">
         <h3 class="wl-detail-cust-line1">${escapeHtml(custTop1)}</h3>
@@ -528,18 +530,18 @@ async function showWorkDetail(workId) {
         <div class="stmt-kpi"><div class="stmt-kpi-lbl">Progress</div><div class="stmt-kpi-val" style="color:var(--orange-dark);">${item.progress}%</div></div>
         <div class="stmt-kpi"><div class="stmt-kpi-lbl">Checklist</div><div class="stmt-kpi-val">${item.checklist.length ? `${checked}/${item.checklist.length}` : "—"}</div></div>
       </div>
-      <div class="wl-detail-columns">
-        <div class="wl-detail-section">
-          <h4>Work details</h4>
-          <div class="wl-form-grid">${attrs.map(([k, v]) => `<div class="field"><label>${escapeHtml(k)}</label><div class="wl-detail-text">${escapeHtml(v)}</div></div>`).join("")}</div>
-          <h4 style="margin-top:12px;">Description</h4>
+      ${workTable}
+      <div class="wl-detail-tri">
+        <div class="wl-tri-card">
+          <h4>Description</h4>
           <div class="wl-detail-text">${escapeHtml(item.description || "No description provided")}</div>
-          ${item.reason ? `<h4 style="margin-top:12px;">Reason${item.rejected_by ? ` · ${escapeHtml(item.rejected_by)}` : ""}</h4><div class="wl-detail-text">${escapeHtml(item.reason)}</div>` : ""}
-          <h4 style="margin-top:14px;">Checklist · ${checked}/${item.checklist.length} done</h4>
+        </div>
+        <div class="wl-tri-card">
+          <h4>Checklist · ${checked}/${item.checklist.length}</h4>
           ${checklist}
         </div>
-        <div class="wl-detail-section">
-          <h4>Progress updates</h4>
+        <div class="wl-tri-card">
+          <h4>Progress Updates</h4>
           <div class="wl-history">${history}</div>
         </div>
       </div>
@@ -657,6 +659,24 @@ function _computeRowsSummary(rows) {
   return s;
 }
 
+function _workReportLines(row) {
+  const contact = [row.customer, row.phone].filter(Boolean).join(" · ") || "No customer";
+  const c1L1 = `${contact} — ${row.title}`;
+  const c1L2 = `${row.category}${row.location ? ` · ${row.location}` : ""}${row.reason ? ` · ${row.reason}` : ""}`;
+  const stL1 = `${wlLabelStatus(row.status)} · ${row.progress}%`;
+  const stL2 = row.overdue ? "Overdue" : (row.completed_at ? `Done ${wlDate(row.completed_at.slice(0, 10))}` : "");
+  const asL1 = row.assigned_to || "—";
+  const asL2 = row.priority[0].toUpperCase() + row.priority.slice(1);
+  const dtL1 = `Rec: ${wlDate(row.received_on)}`;
+  const dtL2 = `Due: ${wlDate(row.due_date)}`;
+  return [
+    [c1L1, c1L2],
+    [stL1, stL2],
+    [asL1, asL2],
+    [dtL1, dtL2],
+  ];
+}
+
 function _renderWorklistPrintReport(rows, subtitle) {
   let host = wlField("wlPrintReport");
   if (!host) {
@@ -666,39 +686,70 @@ function _renderWorklistPrintReport(rows, subtitle) {
   }
   const sum = _computeRowsSummary(rows);
   const kpis = [
-    ["Total", sum.total],
-    ["Pending", sum.pending],
-    ["In Progress", sum.in_progress],
-    ["Completed", sum.completed],
-    ["Rej/Can", sum.closed],
-    ["Overdue", sum.overdue],
+    ["TOTAL", sum.total, "tot"],
+    ["PENDING", sum.pending, "pend"],
+    ["IN PROG", sum.in_progress, "prog"],
+    ["DONE", sum.completed, "done"],
+    ["OVERDUE", sum.overdue, "due"],
   ];
+  const logoUrl = (typeof _waAssets === "object" && _waAssets?.logo) ? _waAssets.logo : "/static/spotnet-logo.png";
   host.innerHTML = `
-    <div class="wl-pr-head">
-      <h1>SPOTNET SERVICES — WORKLIST REPORT</h1>
-      <p class="wl-pr-sub">${escapeHtml(subtitle)} &nbsp;|&nbsp; Printed: ${escapeHtml(wlDate(wlToday()))}</p>
+    <div class="wl-pr-banner">
+      <img src="${escapeHtml(logoUrl)}" alt="" />
+      <div class="wl-pr-titles"><div class="wl-pr-co">SPOTNET SERVICES</div><div class="wl-pr-h1">WORKLIST REPORT</div></div>
+      <div class="wl-pr-date">Printed: ${escapeHtml(wlDate(wlToday()))}</div>
     </div>
-    <div class="wl-pr-kpis">${kpis.map(([k, v]) => `<div class="wl-pr-kpi"><span>${k}</span><strong>${v}</strong></div>`).join("")}</div>
+    <p class="wl-pr-sub">${escapeHtml(subtitle)}</p>
+    <div class="wl-pr-kpis">${kpis.map(([k, v, dk]) => `<div class="wl-pr-kpi" data-k="${dk}"><span>${k}</span><strong>${v}</strong></div>`).join("")}</div>
     <table>
       <thead>
-        <tr><th style="width:28px;text-align:center;">Sr.</th><th>Customer / Work / Details</th><th style="width:88px;">Status</th><th style="width:88px;">Assigned</th><th style="width:92px;">Dates</th></tr>
+        <tr><th style="width:24px;text-align:center;">Sr</th><th>Customer / Work / Details</th><th style="width:92px;">Status / %</th><th style="width:78px;">Assigned / Prio</th><th style="width:82px;">Dates</th></tr>
       </thead>
       <tbody>
         ${rows.map((r, i) => {
-          const contact = [r.customer, r.phone].filter(Boolean).join(" · ") || "—";
+          const [c1, c2, c3, c4] = _workReportLines(r);
           const cls = r.overdue ? "wl-row-overdue" : `wl-row-${r.status}`;
           return `<tr class="${escapeHtml(cls)}">
-            <td style="text-align:center;">${i + 1}</td>
-            <td><strong>${escapeHtml(r.title)}</strong><div>${escapeHtml(contact)}${r.location ? ` · ${escapeHtml(r.location)}` : ""}</div><div>${escapeHtml(r.category)}${r.reason ? ` · Note: ${escapeHtml(r.reason)}` : ""}</div></td>
-            <td><strong>${escapeHtml(wlLabelStatus(r.status))}</strong><div>${r.progress}% · ${escapeHtml(r.priority)}</div></td>
-            <td>${escapeHtml(r.assigned_to || "—")}</td>
-            <td>Rec: ${escapeHtml(wlDate(r.received_on))}<div>Due: ${escapeHtml(wlDate(r.due_date))}</div></td>
+            <td style="text-align:center;font-weight:700;color:#9a3412;">${i + 1}</td>
+            <td><span class="wl-pr-l1">${escapeHtml(c1[0])}</span><span class="wl-pr-l2">${escapeHtml(c1[1])}</span></td>
+            <td><span class="wl-pr-l1">${escapeHtml(c2[0])}</span>${c2[1] ? `<span class="wl-pr-l2" style="color:${r.overdue ? "#b91c1c" : "#6e3c1e"}">${escapeHtml(c2[1])}</span>` : ""}</td>
+            <td><span class="wl-pr-l1">${escapeHtml(c3[0])}</span><span class="wl-pr-l2">${escapeHtml(c3[1])}</span></td>
+            <td><span class="wl-pr-l1" style="font-weight:400;">${escapeHtml(c4[0])}</span><span class="wl-pr-l2" style="color:${r.overdue ? "#b91c1c" : "#6e3c1e"}">${escapeHtml(c4[1])}</span></td>
           </tr>`;
         }).join("")}
       </tbody>
     </table>
     <div class="wl-pr-foot">SpotNet Services &nbsp;|&nbsp; Contact: 9120909501 &nbsp;|&nbsp; Computer generated worklist report</div>
   `;
+}
+
+// Clip text strictly to 1 line width so every row is strictly 2 lines max across both PDF & Print
+function _clipOneLine(doc, text, maxMm, fontPt, bold) {
+  const s = String(text || "").replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  if (!/[^\x20-\x7E]/.test(s)) {
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFontSize(fontPt);
+    if (doc.getTextWidth(s) <= maxMm) return s;
+    let lo = 0, hi = s.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (doc.getTextWidth(s.slice(0, mid) + "...") <= maxMm) lo = mid;
+      else hi = mid - 1;
+    }
+    return s.slice(0, lo) + "...";
+  }
+  const cvs = _clipOneLine._c || (_clipOneLine._c = document.createElement("canvas"));
+  const ctx = cvs.getContext("2d");
+  ctx.font = `${bold ? "700 " : ""}${fontPt * 1.3333}px sans-serif`;
+  const maxPx = maxMm * 3.7795;
+  if (ctx.measureText(s).width <= maxPx) return s;
+  let out = "";
+  for (const ch of Array.from(s)) {
+    if (ctx.measureText(out + ch + "...").width > maxPx) return out + "...";
+    out += ch;
+  }
+  return out;
 }
 
 // Draw small single-line Unicode bitmap cleanly ONLY when text has non-ASCII (e.g. Hindi), keeping English pure crisp vector!
@@ -741,32 +792,6 @@ function _pdfTextLine(doc, text, x, y, fontPt, bold, colorRgb) {
   } else {
     doc.text(s.replace(/[^\x20-\x7E]+/g, " ").trim() || "-", x, y);
   }
-}
-
-function _splitPdfLine(doc, text, maxMm, fontPt, bold) {
-  const s = String(text || "—");
-  if (!/[^\x20-\x7E]/.test(s)) {
-    doc.setFont("helvetica", bold ? "bold" : "normal");
-    doc.setFontSize(fontPt);
-    return doc.splitTextToSize(s, maxMm);
-  }
-  const cvs = _splitPdfLine._c || (_splitPdfLine._c = document.createElement("canvas"));
-  const ctx = cvs.getContext("2d");
-  const px = fontPt * 1.3333;
-  ctx.font = `${bold ? "700 " : ""}${px}px sans-serif`;
-  const maxPx = maxMm * 3.7795;
-  const out = [];
-  for (const para of s.split("\n")) {
-    let line = "";
-    for (const word of para.split(/\s+/)) {
-      const test = line ? `${line} ${word}` : word;
-      if (ctx.measureText(test).width <= maxPx) { line = test; continue; }
-      if (line) { out.push(line); line = ""; }
-      line = word;
-    }
-    if (line) out.push(line);
-  }
-  return out.length ? out : ["—"];
 }
 
 // Pure Crisp Vector jsPDF Report (never blanks out on any viewer, with Hindi fallback glyph rendering!)
@@ -855,31 +880,19 @@ function buildWorklistPdf(rows, subtitle) {
   };
 
   drawHeader(true);
+  const rowH = 10.6;
   rows.forEach((row, idx) => {
-    const contact = [row.customer, row.phone].filter(Boolean).join(" · ") || "No customer";
-    const col1Segs = [
-      { t: `${contact} — ${row.title}`, c: [67, 20, 7], b: true },
-      { t: `${row.category}${row.location ? ` · ${row.location}` : ""}`, c: [110, 60, 30], b: false },
-    ];
-    if (row.reason) col1Segs.push({ t: `Note: ${row.reason}`, c: [154, 52, 18], b: false });
-
+    const [c1, c2, c3, c4] = _workReportLines(row);
     const stClr = row.overdue || row.status === "rejected" || row.status === "cancelled"
       ? [185, 28, 28]
       : row.status === "completed" ? [21, 128, 61] : row.status === "on_hold" ? [146, 64, 14] : [29, 78, 216];
 
-    const colSegs = [
-      col1Segs,
-      [{ t: wlLabelStatus(row.status), c: stClr, b: true }, { t: `${row.progress}% complete`, c: [90, 60, 40], b: false }],
-      [{ t: row.assigned_to || "—", c: [67, 20, 7], b: true }, { t: row.priority[0].toUpperCase() + row.priority.slice(1), c: row.priority === "high" ? [185, 28, 28] : [90, 60, 40], b: row.priority === "high" }],
-      [{ t: `Rec: ${wlDate(row.received_on)}`, c: [67, 20, 7], b: false }, { t: `Due: ${wlDate(row.due_date)}`, c: row.overdue ? [185, 28, 28] : [90, 60, 40], b: Boolean(row.overdue) }],
+    const colPairs = [
+      [{ ln: _clipOneLine(doc, c1[0], cols[2] - cols[1] - 3.5, 8.2, true), c: [67, 20, 7], b: true }, { ln: _clipOneLine(doc, c1[1], cols[2] - cols[1] - 3.5, 7.6, false), c: [110, 60, 30], b: false }],
+      [{ ln: _clipOneLine(doc, c2[0], cols[3] - cols[2] - 3.5, 8.2, true), c: stClr, b: true }, ...(c2[1] ? [{ ln: _clipOneLine(doc, c2[1], cols[3] - cols[2] - 3.5, 7.6, row.overdue), c: row.overdue ? [185, 28, 28] : [90, 60, 40], b: Boolean(row.overdue) }] : [])],
+      [{ ln: _clipOneLine(doc, c3[0], cols[4] - cols[3] - 3.5, 8.2, true), c: [67, 20, 7], b: true }, { ln: _clipOneLine(doc, c3[1], cols[4] - cols[3] - 3.5, 7.6, row.priority === "high"), c: row.priority === "high" ? [185, 28, 28] : [90, 60, 40], b: row.priority === "high" }],
+      [{ ln: _clipOneLine(doc, c4[0], cols[5] - cols[4] - 3.5, 7.8, false), c: [67, 20, 7], b: false }, { ln: _clipOneLine(doc, c4[1], cols[5] - cols[4] - 3.5, 7.6, row.overdue), c: row.overdue ? [185, 28, 28] : [90, 60, 40], b: Boolean(row.overdue) }],
     ];
-
-    const wrapped = colSegs.map((segs, ci) => {
-      const avail = cols[ci + 2] - cols[ci + 1] - 3.5;
-      return segs.flatMap((seg) => _splitPdfLine(doc, seg.t, avail, 8.3, seg.b).map((ln) => ({ ln, c: seg.c, b: seg.b })));
-    });
-    const maxL = Math.max(...wrapped.map((w) => w.length), 1);
-    const rowH = Math.max(7.5, maxL * 3.8 + 2.8);
 
     if (y + rowH > 278) {
       doc.addPage();
@@ -898,10 +911,12 @@ function buildWorklistPdf(rows, subtitle) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.2);
     doc.setTextColor(154, 52, 18);
-    doc.text(String(idx + 1), left + 5, y + 4.8, { align: "center" });
+    doc.text(String(idx + 1), left + 5, y + 6.3, { align: "center" });
 
-    wrapped.forEach((lines, ci) => {
-      lines.forEach((seg, li) => _pdfTextLine(doc, seg.ln, cols[ci + 1] + 1.8, y + 4.7 + li * 3.8, 8.3, seg.b, seg.c));
+    colPairs.forEach((lines, ci) => {
+      lines.forEach((seg, li) => {
+        if (seg.ln) _pdfTextLine(doc, seg.ln, cols[ci + 1] + 1.8, y + 4.4 + li * 3.9, li === 0 ? 8.2 : 7.6, seg.b, seg.c);
+      });
     });
     y += rowH;
   });
