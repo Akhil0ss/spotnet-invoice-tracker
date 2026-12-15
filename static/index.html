@@ -2052,6 +2052,7 @@
       if (typeof _fitLedgerSelects === "function") _fitLedgerSelects();
       loadLedger();
     } else if (isWl) {
+      if (typeof _fitWlSelects === "function") _fitWlSelects();
       loadWorklist();
     }
   }

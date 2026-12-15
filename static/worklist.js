@@ -1,24 +1,37 @@
 document.getElementById("appShell").insertAdjacentHTML("beforeend", `
-<!-- TAB 4: Worklist (independent field-work tracking matching SpotNet design) -->
+<!-- TAB 4: Worklist (single-line filter + non-wrapping summary + clean 3-column table) -->
 <div id="worklistTab" class="hidden wl-shell no-print">
   <div class="wl-feedback sr-only" id="wlFeedback" role="status"></div>
   <div class="wl-filters no-print">
-    <input aria-label="Search work" id="wlSearch" class="input wl-search" type="search" placeholder="Search work, customer, phone, area..." autocomplete="off" />
-    <select aria-label="Status" id="wlStatus" class="select"><option value="">All Status</option><option value="received">Received</option><option value="accepted">Accepted</option><option value="in_progress">In progress</option><option value="on_hold">On hold</option><option value="completed">Completed</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option></select>
-    <select aria-label="Category" id="wlCategory" class="select"><option value="">All Category</option><option>Broadband</option><option>CCTV</option><option>Website / Software</option><option>Other</option></select>
-    <select aria-label="Priority" id="wlPriority" class="select"><option value="">All Priority</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select>
-    <select aria-label="Assignee" id="wlAssignee" class="select"><option value="">All Assignee</option></select>
+    <input aria-label="Search work" id="wlSearch" class="input wl-search" type="search" placeholder="Search..." autocomplete="off" />
+    <select aria-label="Status" id="wlStatus" class="select">
+      <option value="">Status</option>
+      <option value="received">Received</option>
+      <option value="accepted">Accepted</option>
+      <option value="in_progress">In progress</option>
+      <option value="on_hold">On hold</option>
+      <option value="completed">Completed</option>
+      <option value="rejected">Rejected</option>
+      <option value="cancelled">Cancelled</option>
+      <option value="__overdue">Overdue</option>
+      <option value="__archived">Archived</option>
+    </select>
+    <select aria-label="Category" id="wlCategory" class="select">
+      <option value="">Category</option>
+      <option>Broadband</option>
+      <option>CCTV</option>
+      <option>Website / Software</option>
+      <option>Other</option>
+    </select>
     <label class="wl-date-wrap"><span>From</span><input aria-label="Received from" id="wlFrom" type="date"></label>
     <label class="wl-date-wrap"><span>To</span><input aria-label="Received to" id="wlTo" type="date"></label>
-    <label class="wl-inline-check"><input id="wlOverdue" type="checkbox" /> Overdue</label>
-    <label class="wl-inline-check"><input id="wlArchived" type="checkbox" /> Archived</label>
   </div>
   <div id="wlMiniBar" class="ledger-mini-bar">
     <div id="wlStats" class="wl-mini-links" aria-label="Work summary"></div>
-    <span id="wlMiniRight" style="color:var(--orange-dark);font-size:11px;"></span>
+    <span id="wlMiniRight" style="color:var(--orange-dark);font-size:11px;white-space:nowrap;"></span>
   </div>
   <div class="wl-table-wrap">
-    <table class="wl-table"><thead><tr><th class="wl-sr wl-col-hide-mob">Sr.</th><th>Work / Customer</th><th>Status</th><th class="wl-col-hide-mob">Priority</th><th class="wl-col-hide-mob">Assigned</th><th class="wl-col-hide-mob">Deadline</th><th style="text-align:right">Actions</th></tr></thead><tbody id="wlRows"><tr><td colspan="7" class="wl-empty">Loading worklist...</td></tr></tbody></table>
+    <table class="wl-table"><thead><tr><th>Customer</th><th>Status</th><th style="text-align:right;width:1%;">Action</th></tr></thead><tbody id="wlRows"><tr><td colspan="3" class="wl-empty">Loading worklist...</td></tr></tbody></table>
   </div>
   <div class="pagination wl-pager"><span id="wlPageInfo">Showing 0-0 of 0</span><div class="page-btns"><button id="wlPrev" class="btn btn-sm" onclick="changeWorkPage(-1)">← Prev</button><span id="wlPageLabel">Page 1 / 1</span><button id="wlNext" class="btn btn-sm" onclick="changeWorkPage(1)">Next →</button></div></div>
 </div>
@@ -53,7 +66,7 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
   </div>
 </div>
 
-<!-- Worklist detail and change history -->
+<!-- Worklist detail and change history (WA / Edit / Archive / Delete at bottom) -->
 <div id="wlDetailModal" class="modal-backdrop hidden no-print" style="z-index:67;">
   <div class="modal wl-modal" role="dialog" aria-modal="true">
     <button class="modal-close" title="Close" onclick="closeModal('wlDetailModal')">✕</button>
@@ -110,6 +123,22 @@ function workNotice(message) {
   if (message && typeof showToast === "function") showToast(message);
 }
 
+function _fitWlSelects() {
+  const cvs = _fitWlSelects._c || (_fitWlSelects._c = document.createElement("canvas"));
+  const ctx = cvs.getContext("2d");
+  ["wlStatus", "wlCategory"].forEach((id) => {
+    const sel = wlField(id);
+    if (!sel || !ctx) return;
+    const cs = getComputedStyle(sel);
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const opt = sel.options[sel.selectedIndex];
+    const txt = opt ? opt.textContent : "";
+    const w = Math.ceil(ctx.measureText(txt).width);
+    const pad = Math.ceil((parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0));
+    sel.style.width = `${w + pad + 24}px`;
+  });
+}
+
 async function wlJson(url, options = {}) {
   const res = await api(url, options);
   const data = await res.json().catch(() => ({}));
@@ -122,12 +151,18 @@ async function wlJson(url, options = {}) {
 
 function wlQuery() {
   const params = new URLSearchParams({ page: String(wlPage), page_size: String(WL_PAGE_SIZE) });
-  for (const [key, id] of [["q", "wlSearch"], ["status", "wlStatus"], ["category", "wlCategory"], ["priority", "wlPriority"], ["assigned_to", "wlAssignee"], ["date_from", "wlFrom"], ["date_to", "wlTo"]]) {
-    const value = wlField(id).value.trim();
-    if (value) params.set(key, value);
-  }
-  if (wlField("wlOverdue").checked) params.set("overdue", "true");
-  if (wlField("wlArchived").checked) params.set("archived", "true");
+  const q = wlField("wlSearch").value.trim();
+  const st = wlField("wlStatus").value;
+  const cat = wlField("wlCategory").value;
+  const from = wlField("wlFrom").value.trim();
+  const to = wlField("wlTo").value.trim();
+  if (q) params.set("q", q);
+  if (st === "__overdue") params.set("overdue", "true");
+  else if (st === "__archived") params.set("archived", "true");
+  else if (st) params.set("status", st);
+  if (cat) params.set("category", cat);
+  if (from) params.set("date_from", from);
+  if (to) params.set("date_to", to);
   return params;
 }
 
@@ -135,7 +170,7 @@ async function loadWorklist() {
   const params = wlQuery();
   const request = ++wlRequestSeq;
   const tbody = wlField("wlRows");
-  tbody.innerHTML = '<tr><td colspan="7" class="wl-empty">Loading worklist...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="3" class="wl-empty">Loading worklist...</td></tr>';
   try {
     const data = await wlJson(`/api/worklist?${params}`);
     if (request !== wlRequestSeq) return false;
@@ -148,10 +183,11 @@ async function loadWorklist() {
     renderWorklistRows();
     renderWorklistPager();
     renderWorklistAssignees(data.assignees || []);
+    _fitWlSelects();
     return true;
   } catch (err) {
     if (request !== wlRequestSeq) return false;
-    tbody.innerHTML = `<tr><td colspan="7" class="wl-empty">${escapeHtml(err.message)} <button class="btn btn-sm" onclick="loadWorklist()">Retry</button></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="3" class="wl-empty">${escapeHtml(err.message)} <button class="btn btn-sm" onclick="loadWorklist()">Retry</button></td></tr>`;
     wlItems = []; wlTotal = 0; wlPage = wlPages = 1;
     wlField("wlStats").innerHTML = "";
     renderWorklistPager();
@@ -161,20 +197,16 @@ async function loadWorklist() {
 
 function toggleWorkKpiFilter(kpi) {
   const statusEl = wlField("wlStatus");
-  const overEl = wlField("wlOverdue");
   if (kpi === "total") {
     statusEl.value = "";
-    overEl.checked = false;
   } else if (kpi === "overdue") {
-    overEl.checked = !overEl.checked;
-    if (overEl.checked) statusEl.value = "";
+    statusEl.value = statusEl.value === "__overdue" ? "" : "__overdue";
   } else if (["in_progress", "completed", "rejected"].includes(kpi)) {
-    overEl.checked = false;
     statusEl.value = statusEl.value === kpi ? "" : kpi;
   } else if (kpi === "pending") {
-    overEl.checked = false;
     statusEl.value = statusEl.value === "received" ? "" : "received";
   }
+  _fitWlSelects();
   wlPage = 1;
   loadWorklist();
 }
@@ -183,61 +215,54 @@ function renderWorklistStats(stats) {
   const pending = (stats.received || 0) + (stats.accepted || 0) + (stats.on_hold || 0);
   const viewStats = { ...stats, pending };
   const stVal = wlField("wlStatus").value;
-  const isOver = wlField("wlOverdue").checked;
   const labels = [
-    ["total", "Total", !stVal && !isOver],
-    ["pending", "Pending", stVal === "received"],
-    ["in_progress", "In progress", stVal === "in_progress"],
-    ["completed", "Completed", stVal === "completed"],
-    ["rejected", "Rejected", stVal === "rejected"],
-    ["overdue", "Overdue", isOver],
+    ["total", "All", !stVal],
+    ["pending", "Pend", stVal === "received"],
+    ["in_progress", "Prog", stVal === "in_progress"],
+    ["completed", "Done", stVal === "completed"],
+    ["rejected", "Rej", stVal === "rejected"],
+    ["overdue", "Due", stVal === "__overdue"],
   ];
   wlField("wlStats").innerHTML = labels.map(([key, label, active]) =>
-    `<button type="button" class="wl-kpi-link${active ? " is-active" : ""}" data-kpi="${key}" title="Filter by ${label}" onclick="toggleWorkKpiFilter('${key}')">${label}: <strong>${Number(viewStats[key] || 0)}</strong></button>`
+    `<button type="button" class="wl-kpi-link${active ? " is-active" : ""}" data-kpi="${key}" title="Filter by ${label}" onclick="toggleWorkKpiFilter('${key}')">${label}:<strong>${Number(viewStats[key] || 0)}</strong></button>`
   ).join('<span style="color:#fdba74;">•</span>');
   const rightEl = wlField("wlMiniRight");
   if (rightEl) {
-    rightEl.textContent = wlField("wlArchived").checked ? "Archived Work" : `${wlTotal} showing`;
+    rightEl.textContent = stVal === "__archived" ? "Archived" : `${wlTotal} showing`;
   }
 }
 
 function renderWorklistAssignees(names) {
-  const filter = wlField("wlAssignee");
-  const current = filter.value;
-  filter.innerHTML = '<option value="">All Assignee</option>' + names.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
-  if (names.includes(current)) filter.value = current;
-  wlField("wlAssigneeOptions").innerHTML = names.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
+  const dl = wlField("wlAssigneeOptions");
+  if (dl) dl.innerHTML = names.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
 }
 
 function renderWorklistRows() {
   const body = wlField("wlRows");
+  const isArchived = wlField("wlStatus").value === "__archived";
   if (!wlItems.length) {
-    const archived = wlField("wlArchived").checked;
-    body.innerHTML = `<tr><td colspan="7" class="wl-empty">${archived ? "No archived work found." : "No work found. Add your first customer request."}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="3" class="wl-empty">${isArchived ? "No archived work found." : "No work found. Add your first customer work."}</td></tr>`;
     return;
   }
-  body.innerHTML = wlItems.map((item, idx) => {
-    const sr = (wlPage - 1) * WL_PAGE_SIZE + idx + 1;
-    const contact = [item.customer, item.phone].filter(Boolean).join(" · ") || "No customer details";
+  body.innerHTML = wlItems.map((item) => {
+    const custMain = item.customer ? `${item.customer}${item.phone ? ` · ${item.phone}` : ""}` : (item.phone || "No customer");
+    const meta = [item.category, item.assigned_to ? `Assigned: ${item.assigned_to}` : "", item.due_date ? `Due ${wlDate(item.due_date)}` : ""].filter(Boolean).join(" · ");
     const rowCls = item.overdue ? "wl-row-overdue" : `wl-row-${item.status}`;
-    const dueLabel = item.overdue ? `<span class="wl-pill wl-status-rejected">${escapeHtml(wlDate(item.due_date))} · overdue</span>` : escapeHtml(wlDate(item.due_date));
     const safeId = escapeHtml(item.id);
-    const mobInfo = [item.assigned_to, item.due_date ? `Due ${wlDate(item.due_date)}${item.overdue ? " !" : ""}` : ""].filter(Boolean).join(" · ");
-    const actions = `<div class="wl-row-actions">
-      <button class="btn btn-wa btn-sm wl-wa-btn" type="button" title="Send Status on WhatsApp" onclick="shareWorkWhatsApp('${safeId}')">${WL_WA_SVG}</button>
-      <button class="btn btn-sm" type="button" onclick="showWorkDetail('${safeId}')">View</button>
-      ${item.archived
-        ? `<button class="btn btn-sm" type="button" onclick="setWorkArchived('${safeId}',false)">Restore</button><button class="btn btn-danger btn-sm" type="button" title="Delete permanently" onclick="confirmDeleteWork('${safeId}')">🗑</button>`
-        : `<button class="btn btn-sm" type="button" onclick="openWorkEditor('${safeId}')">Edit</button><button class="btn btn-sm" type="button" title="Archive" onclick="setWorkArchived('${safeId}',true)">Archive</button>`}
-    </div>`;
+    const overTag = item.overdue ? `<span style="display:block;font-size:9.5px;color:#b91c1c;font-weight:700;margin-top:2px;">Overdue</span>` : "";
     return `<tr class="${escapeHtml(rowCls)}">
-      <td class="wl-sr wl-col-hide-mob">${sr}</td>
-      <td><strong class="wl-work-title" onclick="showWorkDetail('${safeId}')">${escapeHtml(item.title)}</strong><span class="wl-subline">${escapeHtml(contact)}${item.location ? ` · ${escapeHtml(item.location)}` : ""}</span><span class="wl-subline">${escapeHtml(item.category)} · ${escapeHtml(wlDate(item.received_on))}</span>${mobInfo ? `<span class="wl-mob-extra">${escapeHtml(mobInfo)}</span>` : ""}</td>
-      <td><span class="wl-pill wl-status-${escapeHtml(item.status)}">${escapeHtml(wlLabelStatus(item.status))}</span><div class="wl-progress" style="margin-top:4px;"><div class="wl-progress-track"><div class="wl-progress-fill" style="width:${Math.max(0, Math.min(100, item.progress))}%"></div></div><small>${item.progress}%</small></div></td>
-      <td class="wl-col-hide-mob"><span class="wl-pill wl-priority-${escapeHtml(item.priority)}">${escapeHtml(item.priority[0].toUpperCase() + item.priority.slice(1))}</span></td>
-      <td class="wl-col-hide-mob">${escapeHtml(item.assigned_to || "—")}</td>
-      <td class="wl-col-hide-mob">${dueLabel}</td>
-      <td style="text-align:right">${actions}</td>
+      <td>
+        <strong class="wl-work-title" onclick="showWorkDetail('${safeId}')">${escapeHtml(custMain)} — ${escapeHtml(item.title)}</strong>
+        <span class="wl-subline">${escapeHtml(meta || wlDate(item.received_on))}${item.location ? ` · ${escapeHtml(item.location)}` : ""}</span>
+      </td>
+      <td>
+        <span class="wl-pill wl-status-${escapeHtml(item.status)}">${escapeHtml(wlLabelStatus(item.status))}</span>
+        <div class="wl-progress"><div class="wl-progress-track"><div class="wl-progress-fill" style="width:${Math.max(0, Math.min(100, item.progress))}%"></div></div><small>${item.progress}%</small></div>
+        ${overTag}
+      </td>
+      <td style="text-align:right;white-space:nowrap;">
+        <button class="btn btn-sm btn-primary" type="button" onclick="showWorkDetail('${safeId}')">View</button>
+      </td>
     </tr>`;
   }).join("");
 }
@@ -479,29 +504,29 @@ async function showWorkDetail(workId) {
       ? item.history.map((e) => `<div class="wl-event"><strong>${escapeHtml(e.event.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase()))}</strong>${e.note ? `<div>${escapeHtml(e.note)}</div>` : ""}${workHistorySummary(e.changes) ? `<div class="wl-subline">${escapeHtml(workHistorySummary(e.changes))}</div>` : ""}<time>${escapeHtml(wlDateTime(e.created_at))}</time></div>`).join("")
       : '<span class="wl-subline">No updates yet</span>';
     const attrs = [
+      ["Work Title", item.title],
       ["Category", item.category],
-      ["Customer", item.customer || "—"],
-      ["Phone", item.phone || "—"],
-      ["Location", item.location || "—"],
-      ["Assigned to", item.assigned_to || "—"],
+      ["Priority", item.priority[0].toUpperCase() + item.priority.slice(1)],
+      ["Assigned To", item.assigned_to || "—"],
       ["Received", wlDate(item.received_on)],
       ["Deadline", wlDate(item.due_date)],
-      ["Priority", item.priority[0].toUpperCase() + item.priority.slice(1)],
-      ["Completed on", item.completed_at ? wlDateTime(item.completed_at) : "—"],
+      ["Completed On", item.completed_at ? wlDateTime(item.completed_at) : "—"],
     ];
-    const detailActs = `<div class="wl-detail-actions">
-      <button class="btn btn-wa btn-sm" type="button" onclick="shareWorkWhatsApp('${safeId}')">${WL_WA_SVG} WhatsApp</button>
-      ${item.archived
-        ? `<button class="btn btn-sm" type="button" onclick="setWorkArchived('${safeId}',false)">Restore</button><button class="btn btn-danger btn-sm" type="button" onclick="confirmDeleteWork('${safeId}')">🗑 Delete</button>`
-        : `<button class="btn btn-sm" type="button" onclick="closeModal('wlDetailModal');openWorkEditor('${safeId}')">Edit</button><button class="btn btn-sm" type="button" onclick="setWorkArchived('${safeId}',true)">Archive</button>`}
+    const custTop1 = [item.customer || "Customer", item.phone].filter(Boolean).join(" · ");
+    const custTop2 = [item.location, `Updated ${wlDateTime(item.updated_at)}`].filter(Boolean).join("  |  ");
+    const bottomFooter = `<div class="wl-detail-footer">
+      <div class="wl-detail-footer-left">
+        <button id="wlDetailWaBtn" class="btn btn-wa btn-sm" type="button" onclick="shareWorkWhatsApp('${safeId}')">${WL_WA_SVG} WhatsApp</button>
+        ${item.archived
+          ? `<button class="btn btn-sm" type="button" onclick="setWorkArchived('${safeId}',false)">↩ Restore</button><button class="btn btn-danger btn-sm" type="button" onclick="confirmDeleteWork('${safeId}')">🗑 Delete</button>`
+          : `<button id="wlDetailEditBtn" class="btn btn-sm" type="button" onclick="closeModal('wlDetailModal');openWorkEditor('${safeId}')">✏️ Edit</button><button id="wlDetailArchBtn" class="btn btn-sm" type="button" onclick="setWorkArchived('${safeId}',true)">📦 Archive</button>`}
+      </div>
+      <button class="btn btn-sm" type="button" onclick="closeModal('wlDetailModal')">Close</button>
     </div>`;
     wlField("wlDetailContent").innerHTML = `
       <div class="wl-detail-head">
-        <div>
-          <h3>${escapeHtml(item.title)}</h3>
-          <span class="wl-subline">${escapeHtml(item.category)} · Updated ${escapeHtml(wlDateTime(item.updated_at))}</span>
-        </div>
-        ${detailActs}
+        <h3 class="wl-detail-cust-line1">${escapeHtml(custTop1)}</h3>
+        <div class="wl-detail-cust-line2">${escapeHtml(custTop2)}</div>
       </div>
       <div class="stmt-head-grid">
         <div class="stmt-kpi"><div class="stmt-kpi-lbl">Status</div><div class="stmt-kpi-val" style="font-size:14px;">${escapeHtml(wlLabelStatus(item.status))}</div></div>
@@ -522,7 +547,8 @@ async function showWorkDetail(workId) {
           <h4>Progress updates</h4>
           <div class="wl-history">${history}</div>
         </div>
-      </div>`;
+      </div>
+      ${bottomFooter}`;
     wlField("wlDetailModal").classList.remove("hidden");
   } catch (err) {
     workNotice(err.message);
@@ -540,8 +566,8 @@ wlField("wlStatusEdit").addEventListener("change", () => {
   wlField("wlProgressLabel").textContent = status === "completed" ? "100%" : `${wlField("wlProgressEdit").value}%`;
 });
 wlField("wlSearch").addEventListener("input", queueWorklistFilter);
-for (const id of ["wlStatus", "wlCategory", "wlPriority", "wlAssignee", "wlOverdue", "wlArchived", "wlFrom", "wlTo"]) {
-  wlField(id).addEventListener("change", () => { wlPage = 1; loadWorklist(); });
+for (const id of ["wlStatus", "wlCategory", "wlFrom", "wlTo"]) {
+  wlField(id).addEventListener("change", () => { _fitWlSelects(); wlPage = 1; loadWorklist(); });
 }
 
 for (const id of ["wlFrom", "wlTo"]) {
@@ -555,7 +581,6 @@ for (const id of ["wlFrom", "wlTo"]) {
   });
 }
 
-// Close Worklist modals cleanly on backdrop click or Escape
 for (const mid of ["wlEditorModal", "wlDetailModal"]) {
   wlField(mid).addEventListener("click", (e) => { if (e.target.id === mid) closeModal(mid); });
 }
@@ -567,19 +592,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Export / Print Worklist modal (inherits active filters cleanly)
-const wlPdfFields = {
-  q: ["Search", "wlSearch"],
-  status: ["Status", "wlStatus"],
-  category: ["Category", "wlCategory"],
-  priority: ["Priority", "wlPriority"],
-  assigned_to: ["Assigned to", "wlAssignee"],
-  date_from: ["Received from", "wlFrom"],
-  date_to: ["Received to", "wlTo"],
-  overdue: ["Overdue only", "wlOverdue"],
-  archived: ["Archived work", "wlArchived"],
-};
-
+// Export / Print Worklist modal
 function printWorklist() {
   let modal = wlField("wlPdfModal");
   if (!modal) {
@@ -607,31 +620,29 @@ function printWorklist() {
     modal.querySelector("#wlPdfForm").addEventListener("submit", (e) => handleWorklistExport(e, "pdf"));
     modal.querySelector("#wlPrintReportBtn").addEventListener("click", (e) => handleWorklistExport(e, "print"));
     modal.querySelector("[data-reset]").onclick = () => {
-      for (const input of modal.querySelectorAll("[name]")) {
-        if (input.type === "checkbox") input.checked = false;
-        else input.value = "";
-      }
+      for (const input of modal.querySelectorAll("[name]")) input.value = "";
       modal.querySelector('[role="status"]').textContent = "";
     };
   }
   const fields = modal.querySelector(".wl-export-fields");
   fields.replaceChildren();
-  for (const [key, [title, id]] of Object.entries(wlPdfFields)) {
-    const original = wlField(id);
-    const input = original.cloneNode(true);
+  const defs = [
+    ["q", "Search", wlField("wlSearch"), true],
+    ["status", "Status / Filter", wlField("wlStatus"), false],
+    ["category", "Category", wlField("wlCategory"), false],
+    ["date_from", "From", wlField("wlFrom"), false],
+    ["date_to", "To", wlField("wlTo"), false],
+  ];
+  for (const [key, title, orig, wide] of defs) {
+    const input = orig.cloneNode(true);
     input.removeAttribute("id");
     input.name = key;
-    input.value = original.value;
+    input.value = orig.value;
+    input.style.width = "100%";
+    input.className = orig.tagName === "SELECT" ? "select" : "input";
     const label = document.createElement("label");
-    if (key === "q") label.className = "wl-export-search";
-    if (input.type === "checkbox") {
-      input.checked = original.checked;
-      label.className = "wl-export-check";
-      label.append(input, title);
-    } else {
-      input.className = original.tagName === "SELECT" ? "select" : "input";
-      label.append(title, input);
-    }
+    if (wide) label.className = "wl-export-search";
+    label.append(title, input);
     fields.append(label);
   }
   modal.querySelector('[role="status"]').textContent = "";
@@ -675,7 +686,7 @@ function _renderWorklistPrintReport(rows, subtitle) {
     <div class="wl-pr-kpis">${kpis.map(([k, v]) => `<div class="wl-pr-kpi"><span>${k}</span><strong>${v}</strong></div>`).join("")}</div>
     <table>
       <thead>
-        <tr><th style="width:28px;text-align:center;">Sr.</th><th>Work / Customer / Details</th><th style="width:88px;">Status</th><th style="width:88px;">Assigned</th><th style="width:92px;">Dates</th></tr>
+        <tr><th style="width:28px;text-align:center;">Sr.</th><th>Customer / Work / Details</th><th style="width:88px;">Status</th><th style="width:88px;">Assigned</th><th style="width:92px;">Dates</th></tr>
       </thead>
       <tbody>
         ${rows.map((r, i) => {
@@ -695,219 +706,219 @@ function _renderWorklistPrintReport(rows, subtitle) {
   `;
 }
 
-let _wlLogoEl = null;
-function _preloadWorklistLogo() {
-  if (_wlLogoEl && _wlLogoEl.complete && _wlLogoEl.naturalWidth > 0) return Promise.resolve(_wlLogoEl);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => { _wlLogoEl = img; resolve(img); };
-    img.onerror = () => resolve(null);
-    img.src = (typeof _waAssets === "object" && _waAssets?.logo) ? _waAssets.logo : "/static/spotnet-logo.png";
-  });
+// Draw small single-line Unicode bitmap cleanly ONLY when text has non-ASCII (e.g. Hindi), keeping English pure crisp vector!
+function _renderTextPng(text, fontPt, bold, colorHex) {
+  try {
+    const cvs = document.createElement("canvas");
+    const px = Math.round(fontPt * 2.8);
+    const ctx = cvs.getContext("2d");
+    const fontStr = `${bold ? "700 " : ""}${px}px sans-serif`;
+    ctx.font = fontStr;
+    const tw = Math.ceil(ctx.measureText(text).width) + 6;
+    const th = Math.ceil(px * 1.35);
+    cvs.width = Math.max(8, tw);
+    cvs.height = Math.max(8, th);
+    ctx.font = fontStr;
+    ctx.fillStyle = colorHex || "#222222";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(text, 1, Math.round(px * 0.98));
+    const mmH = fontPt * 0.352778 * 1.15;
+    return { url: cvs.toDataURL("image/png"), w: mmH * (cvs.width / cvs.height), h: mmH };
+  } catch (_) {
+    return null;
+  }
 }
 
-// High-DPI (225 DPI) branded report PDF using browser font shaping for English & Hindi.
+function _pdfTextLine(doc, text, x, y, fontPt, bold, colorRgb) {
+  const s = String(text || "");
+  doc.setFont("helvetica", bold ? "bold" : "normal");
+  doc.setFontSize(fontPt);
+  doc.setTextColor(...colorRgb);
+  if (!/[^\x20-\x7E]/.test(s)) {
+    doc.text(s, x, y);
+    return;
+  }
+  const hex = "#" + colorRgb.map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("");
+  const glyph = _renderTextPng(s, fontPt, bold, hex);
+  if (glyph) {
+    const baselineOff = glyph.h * 0.72;
+    doc.addImage(glyph.url, "PNG", x, y - baselineOff, glyph.w, glyph.h);
+  } else {
+    doc.text(s.replace(/[^\x20-\x7E]+/g, " ").trim() || "-", x, y);
+  }
+}
+
+function _splitPdfLine(doc, text, maxMm, fontPt, bold) {
+  const s = String(text || "—");
+  if (!/[^\x20-\x7E]/.test(s)) {
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFontSize(fontPt);
+    return doc.splitTextToSize(s, maxMm);
+  }
+  const cvs = _splitPdfLine._c || (_splitPdfLine._c = document.createElement("canvas"));
+  const ctx = cvs.getContext("2d");
+  const px = fontPt * 1.3333;
+  ctx.font = `${bold ? "700 " : ""}${px}px sans-serif`;
+  const maxPx = maxMm * 3.7795;
+  const out = [];
+  for (const para of s.split("\n")) {
+    let line = "";
+    for (const word of para.split(/\s+/)) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width <= maxPx) { line = test; continue; }
+      if (line) { out.push(line); line = ""; }
+      line = word;
+    }
+    if (line) out.push(line);
+  }
+  return out.length ? out : ["—"];
+}
+
+// Pure Crisp Vector jsPDF Report (never blanks out on any viewer, with Hindi fallback glyph rendering!)
 function buildWorklistPdf(rows, subtitle) {
   if (!window.jspdf?.jsPDF) throw Error("PDF generator still loading — please wait a second.");
   if (typeof _preloadWaAssets === "function") _preloadWaAssets();
-  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
-  const scale = 1.5;
-  const W = 1240, H = 1754;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(W * scale);
-  canvas.height = Math.round(H * scale);
-  const ctx = canvas.getContext("2d");
-  ctx.scale(scale, scale);
-
-  const left = 56, right = 1184, bottom = 1648;
-  const cols = [56, 114, 540, 745, 975, 1184];
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const left = 12, right = 198, pageW = right - left, cx = 105;
+  const cols = [left, left + 10, left + 10 + 76, left + 10 + 76 + 34, left + 10 + 76 + 34 + 32, right];
   const sum = _computeRowsSummary(rows);
-  const pageImgs = [];
-  let y = 0;
 
-  const logoImg = _wlLogoEl;
-
-  function ink(value, x, baseline, size = 21, color = "#431407", bold = false, align = "left") {
-    ctx.font = `${bold ? "700 " : ""}${size}px sans-serif`;
-    ctx.fillStyle = color;
-    ctx.textAlign = align;
-    ctx.fillText(String(value ?? ""), x, baseline);
-    ctx.textAlign = "left";
-  }
-
-  function wrapWords(value, maxW) {
-    const raw = String(value || "—").trim() || "—";
-    const out = [];
-    for (const para of raw.split("\n")) {
-      let line = "";
-      for (const word of para.split(/\s+/)) {
-        const test = line ? `${line} ${word}` : word;
-        if (ctx.measureText(test).width <= maxW) {
-          line = test;
-          continue;
-        }
-        if (line) { out.push(line); line = ""; }
-        if (ctx.measureText(word).width <= maxW) {
-          line = word;
-        } else {
-          for (const ch of Array.from(word)) {
-            if (line && ctx.measureText(line + ch).width > maxW) { out.push(line); line = ""; }
-            line += ch;
-          }
-        }
-      }
-      if (line) out.push(line);
+  let y = 11;
+  const drawHeader = (firstPage) => {
+    y = 11;
+    doc.setFillColor(255, 247, 237);
+    doc.setDrawColor(253, 186, 116);
+    doc.setLineWidth(0.35);
+    doc.rect(left, y, pageW, 20, "FD");
+    if (typeof _waAssets === "object" && _waAssets?.logo) {
+      try { doc.addImage(_waAssets.logo, "PNG", left + 3, y + 2.5, 15, 15); } catch (_) {}
     }
-    return out.length ? out : ["—"];
-  }
+    doc.setTextColor(154, 52, 18);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.text("SPOTNET SERVICES", cx, y + 6.5, { align: "center" });
+    doc.setTextColor(67, 20, 7);
+    doc.setFontSize(14.5);
+    doc.text("WORKLIST REPORT", cx, y + 13, { align: "center" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.2);
+    doc.setTextColor(120, 60, 20);
+    doc.text(`Printed: ${wlDate(wlToday())}`, right - 3, y + 17.8, { align: "right" });
+    y += 23;
 
-  function drawHeader() {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, W, H);
+    if (firstPage) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(80, 50, 30);
+      doc.splitTextToSize(subtitle, pageW).forEach((ln) => {
+        doc.text(ln, cx, y, { align: "center" });
+        y += 4;
+      });
+      y += 1.5;
 
-    // Branded SpotNet header strip
-    ctx.fillStyle = "#fff7ed";
-    ctx.fillRect(0, 0, W, 148);
-    ctx.fillStyle = "#ea580c";
-    ctx.fillRect(0, 0, W, 10);
-    if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
-      ctx.drawImage(logoImg, left, 28, 86, 86);
-    }
-    ink("SPOTNET SERVICES", W / 2, 54, 24, "#9a3412", true, "center");
-    ink("Worklist Report", W / 2, 102, 42, "#431407", true, "center");
-    ink(`Printed: ${wlDate(wlToday())}`, right, 132, 18, "#9a3412", false, "right");
-    ctx.fillStyle = "#9a3412";
-    ctx.fillRect(left, 146, right - left, 2);
-
-    y = 178;
-    ctx.font = "20px sans-serif";
-    for (const ln of wrapWords(subtitle, right - left)) {
-      ink(ln, W / 2, y, 20, "#431407", false, "center");
-      y += 26;
-    }
-    y += 10;
-
-    // 5-card KPI summary strip on page 1
-    if (pageImgs.length === 0) {
       const kpis = [
-        ["TOTAL", sum.total, "#fff7ed", "#fdba74", "#431407"],
-        ["PENDING", sum.pending, "#fffbeb", "#fcd34d", "#b45309"],
-        ["IN PROGRESS", sum.in_progress, "#eff6ff", "#93c5fd", "#1d4ed8"],
-        ["COMPLETED", sum.completed, "#f0fdf4", "#86efac", "#15803d"],
-        ["OVERDUE", sum.overdue, "#fef2f2", "#fca5a5", "#b91c1c"],
+        ["TOTAL", sum.total, [255, 247, 237], [253, 186, 116], [67, 20, 7]],
+        ["PENDING", sum.pending, [255, 251, 235], [252, 211, 77], [180, 83, 9]],
+        ["IN PROG", sum.in_progress, [239, 246, 255], [147, 197, 253], [29, 78, 216]],
+        ["DONE", sum.completed, [240, 253, 244], [134, 239, 172], [21, 128, 61]],
+        ["OVERDUE", sum.overdue, [254, 242, 242], [252, 165, 165], [185, 28, 28]],
       ];
-      const gap = 12;
-      const bw = (right - left - gap * 4) / 5;
+      const gap = 2.5;
+      const bw = (pageW - gap * 4) / 5;
       kpis.forEach(([lbl, val, fill, brd, clr], idx) => {
         const bx = left + idx * (bw + gap);
-        ctx.fillStyle = fill;
-        ctx.fillRect(bx, y, bw, 66);
-        ctx.strokeStyle = brd;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(bx, y, bw, 66);
-        ink(lbl, bx + bw / 2, y + 24, 16, "#79462e", true, "center");
-        ink(String(val), bx + bw / 2, y + 54, 26, clr, true, "center");
+        doc.setFillColor(...fill);
+        doc.setDrawColor(...brd);
+        doc.setLineWidth(0.35);
+        doc.rect(bx, y, bw, 11, "FD");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.2);
+        doc.setTextColor(100, 60, 30);
+        doc.text(lbl, bx + bw / 2, y + 3.8, { align: "center" });
+        doc.setFontSize(10.5);
+        doc.setTextColor(...clr);
+        doc.text(String(val), bx + bw / 2, y + 9.1, { align: "center" });
       });
-      y += 82;
+      y += 14;
     }
 
-    // Table header with crisp vertical column dividers
-    const hh = 46;
-    ctx.fillStyle = "#ffedd5";
-    ctx.fillRect(left, y, right - left, hh);
-    ctx.strokeStyle = "#82786e";
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(left, y, right - left, hh);
-    cols.slice(1, -1).forEach((xv) => {
-      ctx.beginPath(); ctx.moveTo(xv, y); ctx.lineTo(xv, y + hh); ctx.stroke();
-    });
-    const hdrs = [
-      ["Sr.", cols[0] + (cols[1] - cols[0]) / 2, "center"],
-      ["Work / Customer / Details", cols[1] + 10, "left"],
-      ["Status & Progress", cols[2] + 10, "left"],
-      ["Assignee & Priority", cols[3] + 10, "left"],
-      ["Received / Due", cols[4] + 10, "left"],
-    ];
-    hdrs.forEach(([txt, hx, al]) => ink(txt, hx, y + 30, 19, "#9a3412", true, al));
-    y += hh;
-  }
+    doc.setFillColor(255, 237, 213);
+    doc.setDrawColor(120, 90, 60);
+    doc.setLineWidth(0.35);
+    doc.rect(left, y, pageW, 7.2, "FD");
+    cols.slice(1, -1).forEach((xv) => doc.line(xv, y, xv, y + 7.2));
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.2);
+    doc.setTextColor(154, 52, 18);
+    doc.text("Sr", left + 5, y + 4.9, { align: "center" });
+    doc.text("Customer / Work / Details", cols[1] + 2, y + 4.9);
+    doc.text("Status / %", cols[2] + 2, y + 4.9);
+    doc.text("Assigned / Prio", cols[3] + 2, y + 4.9);
+    doc.text("Dates", cols[4] + 2, y + 4.9);
+    y += 7.2;
+  };
 
-  function flushPage() {
-    pageImgs.push(canvas.toDataURL("image/jpeg", 0.93));
-  }
-
-  drawHeader();
+  drawHeader(true);
   rows.forEach((row, idx) => {
     const contact = [row.customer, row.phone].filter(Boolean).join(" · ") || "No customer";
-    const col1 = [
-      { t: row.title, c: "#431407", b: true },
-      { t: `${contact}${row.location ? ` · ${row.location}` : ""}`, c: "#6b3a1f", b: false },
-      { t: row.category + (row.reason ? ` · ${row.reason}` : ""), c: "#9a3412", b: false },
+    const col1Segs = [
+      { t: `${contact} — ${row.title}`, c: [67, 20, 7], b: true },
+      { t: `${row.category}${row.location ? ` · ${row.location}` : ""}`, c: [110, 60, 30], b: false },
     ];
+    if (row.reason) col1Segs.push({ t: `Note: ${row.reason}`, c: [154, 52, 18], b: false });
+
     const stClr = row.overdue || row.status === "rejected" || row.status === "cancelled"
-      ? "#b91c1c"
-      : row.status === "completed"
-        ? "#15803d"
-        : row.status === "on_hold" ? "#92400e" : "#1d4ed8";
-    const col2 = [
-      { t: wlLabelStatus(row.status), c: stClr, b: true },
-      { t: `${row.progress}% complete`, c: "#6b3a1f", b: false },
-    ];
-    const col3 = [
-      { t: row.assigned_to || "Unassigned", c: "#431407", b: true },
-      { t: `Priority: ${row.priority[0].toUpperCase() + row.priority.slice(1)}`, c: row.priority === "high" ? "#b91c1c" : "#6b3a1f", b: row.priority === "high" },
-    ];
-    const col4 = [
-      { t: `Rec: ${wlDate(row.received_on)}`, c: "#431407", b: false },
-      { t: `Due: ${wlDate(row.due_date)}${row.overdue ? " !" : ""}`, c: row.overdue ? "#b91c1c" : "#6b3a1f", b: Boolean(row.overdue) },
+      ? [185, 28, 28]
+      : row.status === "completed" ? [21, 128, 61] : row.status === "on_hold" ? [146, 64, 14] : [29, 78, 216];
+
+    const colSegs = [
+      col1Segs,
+      [{ t: wlLabelStatus(row.status), c: stClr, b: true }, { t: `${row.progress}% complete`, c: [90, 60, 40], b: false }],
+      [{ t: row.assigned_to || "—", c: [67, 20, 7], b: true }, { t: row.priority[0].toUpperCase() + row.priority.slice(1), c: row.priority === "high" ? [185, 28, 28] : [90, 60, 40], b: row.priority === "high" }],
+      [{ t: `Rec: ${wlDate(row.received_on)}`, c: [67, 20, 7], b: false }, { t: `Due: ${wlDate(row.due_date)}`, c: row.overdue ? [185, 28, 28] : [90, 60, 40], b: Boolean(row.overdue) }],
     ];
 
-    const wrappedCols = [col1, col2, col3, col4].map((items, ci) => {
-      const avail = cols[ci + 2] - cols[ci + 1] - 20;
-      return items.flatMap((seg) => {
-        ctx.font = `${seg.b ? "700 " : ""}19px sans-serif`;
-        return wrapWords(seg.t, avail).map((line) => ({ line, c: seg.c, b: seg.b }));
-      });
+    const wrapped = colSegs.map((segs, ci) => {
+      const avail = cols[ci + 2] - cols[ci + 1] - 3.5;
+      return segs.flatMap((seg) => _splitPdfLine(doc, seg.t, avail, 8.3, seg.b).map((ln) => ({ ln, c: seg.c, b: seg.b })));
     });
+    const maxL = Math.max(...wrapped.map((w) => w.length), 1);
+    const rowH = Math.max(7.5, maxL * 3.8 + 2.8);
 
-    const maxLines = Math.max(...wrappedCols.map((arr) => arr.length), 1);
-    const rowH = maxLines * 26 + 20;
-    if (y + rowH > bottom) {
-      flushPage();
-      drawHeader();
+    if (y + rowH > 278) {
+      doc.addPage();
+      drawHeader(false);
     }
 
-    ctx.fillStyle = row.overdue || row.status === "rejected" || row.status === "cancelled"
-      ? "#fef2f2"
-      : row.status === "completed"
-        ? "#f0fdf4"
-        : row.status === "on_hold" ? "#fffbeb" : "#ffffff";
-    ctx.fillRect(left, y, right - left, rowH);
+    const fill = row.overdue || row.status === "rejected" || row.status === "cancelled"
+      ? [254, 242, 242]
+      : row.status === "completed" ? [240, 253, 244] : row.status === "on_hold" ? [255, 251, 235] : [255, 255, 255];
+    doc.setFillColor(...fill);
+    doc.setDrawColor(130, 120, 110);
+    doc.setLineWidth(0.28);
+    doc.rect(left, y, pageW, rowH, "FD");
+    cols.slice(1, -1).forEach((xv) => doc.line(xv, y, xv, y + rowH));
 
-    ctx.strokeStyle = "#82786e";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(left, y, right - left, rowH);
-    cols.slice(1, -1).forEach((xv) => {
-      ctx.beginPath(); ctx.moveTo(xv, y); ctx.lineTo(xv, y + rowH); ctx.stroke();
-    });
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.2);
+    doc.setTextColor(154, 52, 18);
+    doc.text(String(idx + 1), left + 5, y + 4.8, { align: "center" });
 
-    ink(String(idx + 1), cols[0] + (cols[1] - cols[0]) / 2, y + 32, 19, "#9a3412", true, "center");
-    wrappedCols.forEach((lines, ci) => {
-      lines.forEach((seg, li) => ink(seg.line, cols[ci + 1] + 10, y + 30 + li * 26, 19, seg.c, seg.b));
+    wrapped.forEach((lines, ci) => {
+      lines.forEach((seg, li) => _pdfTextLine(doc, seg.ln, cols[ci + 1] + 1.8, y + 4.7 + li * 3.8, 8.3, seg.b, seg.c));
     });
     y += rowH;
   });
-  flushPage();
 
-  const totalPages = pageImgs.length;
-  pageImgs.forEach((imgData, idx) => {
-    if (idx > 0) doc.addPage();
-    doc.addImage(imgData, "JPEG", 0, 0, 210, 297);
+  const totalP = doc.getNumberOfPages();
+  for (let p = 1; p <= totalP; p++) {
+    doc.setPage(p);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
+    doc.setFontSize(8);
     doc.setTextColor(120, 70, 40);
-    doc.text(`SpotNet Services  |  Contact: 9120909501  |  Page ${idx + 1} of ${totalPages}`, 105, 291, { align: "center" });
-  });
+    doc.text(`SpotNet Services  |  Contact: 9120909501  |  Page ${p} of ${totalP}`, cx, 290, { align: "center" });
+  }
   return doc;
 }
 
@@ -925,15 +936,20 @@ async function handleWorklistExport(event, mode = "pdf") {
   try {
     const params = new URLSearchParams();
     const summary = [];
-    for (const [key, [label]] of Object.entries(wlPdfFields)) {
-      const input = form.elements.namedItem(key);
-      if (input.type === "checkbox" ? !input.checked : !input.value.trim()) continue;
-      params.set(key, input.type === "checkbox" ? "true" : input.value.trim());
-      summary.push(input.type === "checkbox" ? label : `${label}: ${key === "status" ? wlLabelStatus(input.value) : input.value.trim()}`);
-    }
-    if (params.get("date_from") && params.get("date_to") && params.get("date_from") > params.get("date_to")) {
-      throw Error("Received to must be on or after Received from.");
-    }
+    const stVal = form.elements.namedItem("status")?.value || "";
+    const qVal = form.elements.namedItem("q")?.value.trim() || "";
+    const catVal = form.elements.namedItem("category")?.value.trim() || "";
+    const dfVal = form.elements.namedItem("date_from")?.value.trim() || "";
+    const dtVal = form.elements.namedItem("date_to")?.value.trim() || "";
+    if (qVal) { params.set("q", qVal); summary.push(`Search: ${qVal}`); }
+    if (stVal === "__overdue") { params.set("overdue", "true"); summary.push("Overdue only"); }
+    else if (stVal === "__archived") { params.set("archived", "true"); summary.push("Archived work"); }
+    else if (stVal) { params.set("status", stVal); summary.push(`Status: ${wlLabelStatus(stVal)}`); }
+    if (catVal) { params.set("category", catVal); summary.push(`Category: ${catVal}`); }
+    if (dfVal) { params.set("date_from", dfVal); summary.push(`From: ${dfVal}`); }
+    if (dtVal) { params.set("date_to", dtVal); summary.push(`To: ${dtVal}`); }
+
+    if (dfVal && dtVal && dfVal > dtVal) throw Error("To date must be on or after From date.");
     params.set("page_size", "100");
     const rows = [];
     let page = 1;
@@ -956,7 +972,6 @@ async function handleWorklistExport(event, mode = "pdf") {
       return;
     }
 
-    await _preloadWorklistLogo();
     const pdf = buildWorklistPdf(rows, subtitle);
     const filename = `SpotNet-Worklist-${wlToday()}.pdf`;
     if (typeof window.AndroidBridge?.sharePdfAndText === "function") {
@@ -973,3 +988,15 @@ async function handleWorklistExport(event, mode = "pdf") {
     prnBtn.disabled = false;
   }
 }
+
+window.addEventListener("beforeprint", () => {
+  if (typeof activeTab !== "undefined" && activeTab === "worklist" && !document.body.classList.contains("printing-worklist") && wlItems.length) {
+    _renderWorklistPrintReport(wlItems, `${wlItems.length} work items`);
+    document.body.classList.add("printing-worklist");
+  }
+});
+window.addEventListener("afterprint", () => {
+  document.body.classList.remove("printing-worklist");
+});
+
+_fitWlSelects();
