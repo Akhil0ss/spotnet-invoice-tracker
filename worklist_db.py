@@ -240,7 +240,7 @@ def delete(work_id, version):
         return {"deleted": True, "id": work_id}
 
 
-def listing(*, q="", status="", category="", priority="", assigned_to="", date_from="", date_to="", archived=False, overdue=False, page=1, page_size=10):
+def listing(*, q="", status="", category="", priority="", assigned_to="", date_from="", date_to="", archived=False, overdue=False, page=1, page_size=15):
     ensure_schema()
     today = datetime.now(db.IST).date().isoformat()
     where, params = ["archived = ?"], [int(archived)]
