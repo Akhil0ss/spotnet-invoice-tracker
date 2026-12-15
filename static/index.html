@@ -396,7 +396,31 @@
       white-space: nowrap;
     }
     .badge-paid { background: #dcfce7; color: #15803d; }
+    .badge-paid.badge-adv { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
     .badge-unpaid { background: #fee2e2; color: #b91c1c; }
+    .pc-plan-wrap { margin: 0 0 12px; text-align: left; }
+    .pc-plan-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+    .pc-plan-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 4px;
+      line-height: 1.2;
+      background: #fffbeb;
+      border: 1px solid var(--border);
+    }
+    .pc-plan-btn strong { font-size: 12px; color: var(--text); }
+    .pc-plan-btn small { font-size: 9.5px; color: var(--muted); font-weight: 600; margin-top: 1px; }
+    .pc-plan-btn.active { background: #ffedd5; border: 2px solid var(--orange-dark); }
+    .pc-plan-btn.active strong { color: var(--orange-dark); }
+    .pc-plan-meta {
+      background: #fffbeb;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 11px;
+    }
     .confirm-inline {
       display: inline-flex;
       align-items: center;
@@ -471,6 +495,7 @@
       text-align: center;
       padding: 22px 18px !important;
     }
+    .modal-square.pc-wide { max-width: 335px !important; }
     .field { margin-bottom: 10px; }
     .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
     .field input { width: 100%; }
@@ -1298,6 +1323,7 @@
           <option value="all">All</option>
           <option value="paid">Paid</option>
           <option value="unpaid">Unpaid</option>
+          <option value="advance">Advance</option>
         </select>
         <select id="dateRangeFilter" class="select">
           <option value="month">Month</option>
@@ -1639,12 +1665,28 @@
     </div>
   </div>
 
-  <!-- Paid / Unpaid Confirmation Square Modal (Single & Bulk) -->
+  <!-- Paid / Unpaid Confirmation Modal (with 1M / 3M / 6M / 12M Advance Plan Selector) -->
   <div id="paidConfirmModal" class="modal-backdrop hidden no-print">
-    <div class="modal modal-square">
+    <div id="pcCard" class="modal modal-square">
       <button class="modal-close" title="Close" onclick="closePaidConfirm()">✕</button>
-      <div id="pcTitle" style="font-size:16px;font-weight:700;color:var(--orange-dark);margin-bottom:6px;">Mark Paid?</div>
-      <div id="pcSub" style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:16px;"></div>
+      <div id="pcTitle" style="font-size:16px;font-weight:700;color:var(--orange-dark);margin-bottom:4px;">Mark Paid?</div>
+      <div id="pcSub" style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:12px;"></div>
+      <div id="pcPlanWrap" class="pc-plan-wrap hidden">
+        <div style="font-size:11px;font-weight:700;color:var(--muted);text-align:center;margin-bottom:6px;">Payment / RC Plan</div>
+        <div class="pc-plan-grid">
+          <button type="button" class="btn pc-plan-btn active" data-months="1" onclick="selectPaidPlan(1)"><strong>1 Month</strong><small>Monthly</small></button>
+          <button type="button" class="btn pc-plan-btn" data-months="3" onclick="selectPaidPlan(3)"><strong>3 Months</strong><small>Quarterly Adv</small></button>
+          <button type="button" class="btn pc-plan-btn" data-months="6" onclick="selectPaidPlan(6)"><strong>6 Months</strong><small>Half-Yearly</small></button>
+          <button type="button" class="btn pc-plan-btn" data-months="12" onclick="selectPaidPlan(12)"><strong>12 Months</strong><small>Annual Adv</small></button>
+        </div>
+        <div id="pcPlanMeta" class="pc-plan-meta">
+          <div id="pcValidityPreview" style="font-weight:600;color:var(--text);"></div>
+          <div id="pcAmtRow" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+            <label for="pcAmtInput" style="font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;">Amount (₹)</label>
+            <input id="pcAmtInput" class="input" type="number" step="0.01" min="0" placeholder="Optional" style="width:110px;text-align:right;font-weight:700;padding:4px 7px;" />
+          </div>
+        </div>
+      </div>
       <div style="display:flex;gap:10px;justify-content:center;">
         <button id="pcYesBtn" type="button" class="btn btn-green" style="min-width:84px;padding:8px 14px;" onclick="executePaidConfirm()">Yes</button>
         <button type="button" class="btn" style="min-width:84px;padding:8px 14px;" onclick="closePaidConfirm()">No</button>
@@ -2145,9 +2187,16 @@
       const tr = document.createElement("tr");
       tr.className = row.is_paid ? "row-paid" : "row-unpaid";
       const rateVal = row.custom_rate !== null && row.custom_rate !== undefined ? row.custom_rate : "";
+      const pm = Number(row.plan_months || 1);
+      const validTill = row.adv_valid_till ? fmtBillDate(row.adv_valid_till) : "";
+      const paidBadgeTxt = row.is_paid ? (pm > 1 ? `Paid · ${pm}M` : "Paid") : "Unpaid";
+      const paidBadgeCls = row.is_paid ? (pm > 1 ? "badge-paid badge-adv" : "badge-paid") : "badge-unpaid";
+      const advTitle = row.is_paid && pm > 1
+        ? `${pm} Months Advance${validTill ? ` · Valid till ${validTill}` : ""}`
+        : "";
       const paidHtml = `
         <input type="checkbox" class="paid-check" ${row.is_paid ? "checked" : ""} onclick="event.preventDefault(); openPaidConfirm('single', ${row.id}, ${!row.is_paid});" />
-        <span class="badge ${row.is_paid ? "badge-paid" : "badge-unpaid"}">${row.is_paid ? "Paid" : "Unpaid"}</span>
+        <span class="badge ${paidBadgeCls}" title="${escapeHtml(advTitle)}">${paidBadgeTxt}</span>
       `;
 
       tr.innerHTML = `
@@ -2234,23 +2283,79 @@
     `;
   }
 
+  function planDurationDays(months) {
+    const m = Number(months || 1);
+    if (m === 12) return 365;
+    return Math.max(1, m) * 30;
+  }
+
+  function planTextLabel(months) {
+    const m = Number(months || 1);
+    if (m === 12) return "12 Months (Annual Adv)";
+    if (m === 6) return "6 Months Advance";
+    if (m === 3) return "3 Months Advance";
+    return "1 Month (Monthly)";
+  }
+
   let pendingPaidAction = null;
 
   function openPaidConfirm(mode, id, isPaid) {
-    pendingPaidAction = { mode, id, isPaid };
+    const row = mode === "single" ? pageRows.find((r) => r.id === id) : null;
+    const defaultMonths = isPaid && row && [1, 3, 6, 12].includes(Number(row.plan_months)) ? Number(row.plan_months) : 1;
+    pendingPaidAction = { mode, id, isPaid, planMonths: defaultMonths, row };
+    const card = document.getElementById("pcCard");
     const titleEl = document.getElementById("pcTitle");
     const subEl = document.getElementById("pcSub");
     const yesBtn = document.getElementById("pcYesBtn");
+    const planWrap = document.getElementById("pcPlanWrap");
     const lbl = isPaid ? "Paid" : "Unpaid";
     titleEl.textContent = `Mark as ${lbl}?`;
     yesBtn.className = `btn ${isPaid ? "btn-green" : "btn-danger"}`;
     if (mode === "bulk") {
       subEl.textContent = `${selectedIds.size} selected invoice(s)`;
     } else {
-      const row = pageRows.find((r) => r.id === id);
       subEl.textContent = row ? `${row.username} (${row.invoice_date})` : "";
     }
+    if (isPaid) {
+      if (card) card.classList.add("pc-wide");
+      planWrap.classList.remove("hidden");
+      selectPaidPlan(defaultMonths);
+    } else {
+      if (card) card.classList.remove("pc-wide");
+      planWrap.classList.add("hidden");
+    }
     document.getElementById("paidConfirmModal").classList.remove("hidden");
+  }
+
+  function selectPaidPlan(months) {
+    if (!pendingPaidAction) return;
+    pendingPaidAction.planMonths = Number(months || 1);
+    document.querySelectorAll("#pcPlanWrap .pc-plan-btn").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.months) === pendingPaidAction.planMonths);
+    });
+    const valEl = document.getElementById("pcValidityPreview");
+    const amtRow = document.getElementById("pcAmtRow");
+    const amtInp = document.getElementById("pcAmtInput");
+    const days = planDurationDays(pendingPaidAction.planMonths);
+    if (pendingPaidAction.mode === "single" && pendingPaidAction.row) {
+      const r = pendingPaidAction.row;
+      valEl.textContent = `Validity: ${fmtBillDate(r.invoice_date)} → ${addBillDays(r.invoice_date, days)} (${days} days)`;
+      amtRow.classList.remove("hidden");
+      const hasUnit = r.unit_rate !== null && r.unit_rate !== undefined && r.unit_rate !== "";
+      const hasCurr = r.custom_rate !== null && r.custom_rate !== undefined && r.custom_rate !== "";
+      const baseUnit = hasUnit ? Number(r.unit_rate) : (hasCurr ? Number(r.custom_rate) : null);
+      if (baseUnit !== null && !Number.isNaN(baseUnit)) {
+        amtInp.value = pendingPaidAction.planMonths === 1 && hasCurr
+          ? String(r.custom_rate)
+          : String(Math.round(baseUnit * pendingPaidAction.planMonths * 100) / 100);
+      } else {
+        amtInp.value = "";
+      }
+    } else {
+      valEl.textContent = `Plan: ${planTextLabel(pendingPaidAction.planMonths)} (${days} days validity)`;
+      amtRow.classList.add("hidden");
+      amtInp.value = "";
+    }
   }
 
   function closePaidConfirm() {
@@ -2259,26 +2364,48 @@
   }
 
   async function executePaidConfirm() {
-    if (!pendingPaidAction) return;
-    const { mode, id, isPaid } = pendingPaidAction;
+    if (!pendingPaidAction || _busySubmitLocks.has("paidConfirm")) return;
+    const { mode, id, isPaid, planMonths, row } = pendingPaidAction;
+    const rawAmt = document.getElementById("pcAmtInput")?.value.trim() || "";
     pendingPaidAction = null;
     closeModal("paidConfirmModal");
-    if (mode === "bulk") {
-      const ids = Array.from(selectedIds);
-      selectedIds.clear();
-      await api("/api/invoices/bulk-paid", {
-        method: "POST",
-        body: JSON.stringify({ ids, is_paid: isPaid }),
-      });
-      showToast(`${ids.length} invoice(s) marked ${isPaid ? "Paid" : "Unpaid"}`);
-    } else {
-      await api(`/api/invoices/${id}/paid`, {
-        method: "PATCH",
-        body: JSON.stringify({ is_paid: isPaid }),
-      });
-      showToast(`Marked as ${isPaid ? "Paid" : "Unpaid"}`);
-    }
-    loadData(true);
+
+    await _withSubmitLock("paidConfirm", "pcYesBtn", "Saving...", async () => {
+      if (mode === "bulk") {
+        const ids = Array.from(selectedIds);
+        selectedIds.clear();
+        await api("/api/invoices/bulk-paid", {
+          method: "POST",
+          body: JSON.stringify({ ids, is_paid: isPaid, plan_months: isPaid ? planMonths : 1 }),
+        });
+        showToast(
+          isPaid
+            ? `${ids.length} invoice(s) marked Paid${planMonths > 1 ? ` (${planMonths}M Adv)` : ""}`
+            : `${ids.length} invoice(s) marked Unpaid`
+        );
+      } else {
+        const payload = { is_paid: isPaid, plan_months: isPaid ? planMonths : 1 };
+        if (isPaid && rawAmt !== "") {
+          const parsedAmt = Number(rawAmt);
+          if (!Number.isNaN(parsedAmt) && parsedAmt >= 0) {
+            const origRate = row && row.custom_rate !== null && row.custom_rate !== undefined ? Number(row.custom_rate) : null;
+            if (origRate === null || Math.abs(parsedAmt - origRate) > 0.001) {
+              payload.custom_rate = parsedAmt;
+            }
+          }
+        }
+        await api(`/api/invoices/${id}/paid`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        showToast(
+          isPaid
+            ? `Marked Paid${planMonths > 1 ? ` (${planMonths}M Adv)` : ""}`
+            : "Marked as Unpaid"
+        );
+      }
+      loadData(true);
+    });
   }
 
   async function printFullMonth() {
@@ -2481,7 +2608,10 @@
     document.getElementById("statTotalCount").textContent = a.total_count;
     document.getElementById("statTotalAmt").textContent = `₹${a.total_amount.toLocaleString("en-IN")}`;
     document.getElementById("statPaidCount").textContent = a.paid_count;
-    document.getElementById("statPaidAmt").textContent = `₹${a.paid_amount.toLocaleString("en-IN")}`;
+    const advCnt = Number(a.adv_count || 0);
+    document.getElementById("statPaidAmt").textContent = advCnt > 0
+      ? `₹${a.paid_amount.toLocaleString("en-IN")} • ${advCnt} Adv`
+      : `₹${a.paid_amount.toLocaleString("en-IN")}`;
     document.getElementById("statUnpaidCount").textContent = a.unpaid_count;
     document.getElementById("statUnpaidAmt").textContent = `₹${a.unpaid_amount.toLocaleString("en-IN")}`;
     document.getElementById("statPct").textContent = `${a.collection_pct}%`;
@@ -2653,9 +2783,10 @@
     const baseAmt = Number(inv.custom_rate || 0);
     const prevBal = 0;
     const subTotal = baseAmt;
+    const pm = Number(inv.plan_months || 1);
     const grandTotal = +(subTotal + prevBal).toFixed(2);
     const billDateFmt = fmtBillDate(inv.invoice_date);
-    const endDateFmt = addBillDays(inv.invoice_date, 30);
+    const endDateFmt = addBillDays(inv.invoice_date, planDurationDays(pm));
     const custName = escapeHtml((inv.bill_name || inv.username).toUpperCase());
     const addrHtml = inv.bill_address
       ? `<div>${escapeHtml(inv.bill_address).replace(/\n/g, "<br>")}</div>`
@@ -2703,8 +2834,8 @@
           </thead>
           <tbody>
             <tr>
-              <td style="padding-bottom:24px;">&#8853; Internet Bill ${baseAmt.toFixed(2)}</td>
-              <td style="padding-bottom:24px;">1</td>
+              <td style="padding-bottom:24px;">&#8853; Internet Bill${pm > 1 ? ` (${pm} Months Adv)` : ""} ${baseAmt.toFixed(2)}</td>
+              <td style="padding-bottom:24px;">${pm > 1 ? `${pm} Mo` : "1"}</td>
               <td style="padding-bottom:24px;">${fmtINR(baseAmt)}</td>
             </tr>
             <tr><td><strong>Total</strong></td><td></td><td>${fmtINR(subTotal)}</td></tr>
@@ -2837,8 +2968,9 @@
     const bp = billProfile || {};
     const baseAmt = Number(inv.custom_rate || 0);
     const amtStr = "\u20B9" + baseAmt.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+    const pm = Number(inv.plan_months || 1);
     const billDateFmt = fmtBillDate(inv.invoice_date);
-    const endDateFmt = addBillDays(inv.invoice_date, 30);
+    const endDateFmt = addBillDays(inv.invoice_date, planDurationDays(pm));
     const custName = getCustomerDisplayName(inv);
     const billNo = inv.bill_no || "-";
     const coName = (bp.company || "SpotNet Services").trim();
@@ -2847,7 +2979,7 @@
     const totalPayable = (inv.is_paid ? 0 : baseAmt) + prevDueTotal;
 
     if (inv.is_paid && prevDueTotal <= 0) {
-      return [
+      const paidLines = [
         `Dear ${custName},`,
         "",
         "Thank you for your payment! \uD83D\uDE4F",
@@ -2855,12 +2987,16 @@
         "",
         `\uD83E\uDDFE Bill No: ${billNo}`,
         `\uD83D\uDCC5 RC Date: ${billDateFmt}`,
+      ];
+      if (pm > 1) paidLines.push(`\uD83D\uDCE6 Plan: ${planTextLabel(pm)}`);
+      paidLines.push(
         `\u23F3 Validity: ${billDateFmt} to ${endDateFmt}`,
         `\uD83D\uDCB0 Amount Paid: ${amtStr} \u2705`,
         "",
         `Thank you for choosing ${coName}! \uD83C\uDF10`,
         `\uD83D\uDCDE Support: 9120909501 / 9140225588`,
-      ].join("\n");
+      );
+      return paidLines.join("\n");
     }
 
     const lines = [
@@ -2870,6 +3006,7 @@
       "",
       `\uD83E\uDDFE Bill No: ${billNo}`,
       `\uD83D\uDCC5 RC Date: ${billDateFmt}`,
+      ...(inv.is_paid && pm > 1 ? [`\uD83D\uDCE6 Plan: ${planTextLabel(pm)}`] : []),
       `\u23F3 Validity: ${billDateFmt} to ${endDateFmt}`,
       inv.is_paid
         ? `\uD83D\uDCB0 Current Bill Amount: ${amtStr} (Paid \u2705)`
@@ -2931,9 +3068,10 @@
 
     const baseAmt = Number(inv.custom_rate || 0);
     const prevBal = 0;
+    const pm = Number(inv.plan_months || 1);
     const grandTotal = +(baseAmt + prevBal).toFixed(2);
     const billDateFmt = fmtBillDate(inv.invoice_date);
-    const endDateFmt = addBillDays(inv.invoice_date, 30);
+    const endDateFmt = addBillDays(inv.invoice_date, planDurationDays(pm));
     const coName = String(bp.company || "SPOTNET SERVICES");
 
     // 1. Header section (centered title + SpotNet logo on left)
@@ -3056,15 +3194,16 @@
     doc.setFontSize(12);
     const detX = boxX + 3.5;
     const detY = ty + 6.0;
+    const itemDesc = `Internet Bill${pm > 1 ? ` (${pm}M Adv)` : ""} ${baseAmt.toFixed(2)}`;
     if (_waAssets.oplus) {
       const ogH = 12 * 0.352778 * 0.75;
       const ogW = ogH * _waAssets.oplus.aspect;
       doc.addImage(_waAssets.oplus.url, "PNG", detX, detY - ogH + 0.25, ogW, ogH);
-      doc.text(` Internet Bill ${baseAmt.toFixed(2)}`, detX + ogW + 0.6, detY);
+      doc.text(` ${itemDesc}`, detX + ogW + 0.6, detY);
     } else {
-      doc.text(`Internet Bill ${baseAmt.toFixed(2)}`, detX, detY);
+      doc.text(itemDesc, detX, detY);
     }
-    doc.text("1", (col2X + col3X) / 2, detY, { align: "center" });
+    doc.text(pm > 1 ? `${pm} Mo` : "1", (col2X + col3X) / 2, detY, { align: "center" });
     _drawInrRight(doc, boxX + boxW - 3.5, detY, baseAmt, 12, false);
     ty += row1H;
     doc.line(boxX, ty, boxX + boxW, ty);

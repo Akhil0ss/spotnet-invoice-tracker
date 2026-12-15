@@ -12,7 +12,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -189,11 +189,14 @@ class RateUpdateRequest(BaseModel):
 
 class PaidUpdateRequest(BaseModel):
     is_paid: bool
+    plan_months: Literal[1, 3, 6, 12] = 1
+    custom_rate: float | None = None
 
 
 class BulkPaidRequest(BaseModel):
     ids: list[int]
     is_paid: bool
+    plan_months: Literal[1, 3, 6, 12] = 1
 
 
 class SyncRequest(BaseModel):
@@ -415,7 +418,15 @@ def patch_rate(invoice_id: int, body: RateUpdateRequest) -> dict[str, Any]:
 
 @app.patch("/api/invoices/{invoice_id}/paid", dependencies=[Depends(require_auth)])
 def patch_paid(invoice_id: int, body: PaidUpdateRequest) -> dict[str, Any]:
-    updated = db.set_paid_status(invoice_id, body.is_paid)
+    try:
+        updated = db.set_paid_status(
+            invoice_id,
+            body.is_paid,
+            plan_months=body.plan_months,
+            custom_rate=body.custom_rate,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not updated:
         raise HTTPException(status_code=404, detail="Invoice not found")
     return {"ok": True, "invoice": updated}
@@ -423,7 +434,7 @@ def patch_paid(invoice_id: int, body: PaidUpdateRequest) -> dict[str, Any]:
 
 @app.post("/api/invoices/bulk-paid", dependencies=[Depends(require_auth)])
 def bulk_paid(body: BulkPaidRequest) -> dict[str, Any]:
-    count = db.set_bulk_paid_status(body.ids, body.is_paid)
+    count = db.set_bulk_paid_status(body.ids, body.is_paid, plan_months=body.plan_months)
     return {"ok": True, "updated": count}
 
 
@@ -527,6 +538,8 @@ def export_excel(month: str = "", year: str = "") -> Response:
 
     for idx, row in enumerate(rows, start=1):
         is_paid = bool(row["is_paid"])
+        pm = int(row.get("plan_months") or 1)
+        status_label = (f"Paid ({pm}M Adv)" if pm > 1 else "Paid") if is_paid else "Unpaid"
         ws.append(
             [
                 idx,
@@ -534,7 +547,7 @@ def export_excel(month: str = "", year: str = "") -> Response:
                 str(row["username"]),
                 str(row["invoice_date"]),
                 float(row["custom_rate"]) if row["custom_rate"] is not None else "",
-                "Paid" if is_paid else "Unpaid",
+                status_label,
             ]
         )
         excel_row = idx + 1
