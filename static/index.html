@@ -1015,6 +1015,15 @@
       cursor: pointer;
       transition: background 0.15s;
     }
+    @media screen {
+      #analyticsAdvPanel { min-width: 0; box-sizing: border-box; max-width: 100%; }
+      .ana-adv-head { flex-direction: column; text-align: center; }
+      .ana-adv-head > *, #anaAdvPills { max-width: 100%; min-width: 0; justify-content: center; }
+      .ana-adv-title { overflow-wrap: anywhere; }
+      .ana-adv-users { display: flex; flex-wrap: wrap; justify-content: center; }
+      .ana-adv-users > div:not(.ana-adv-user) { flex-basis: 100%; text-align: center; }
+      .ana-adv-user { flex: 1 1 220px; max-width: min(100%, 360px); min-width: 0; box-sizing: border-box; }
+    }
     .ana-adv-user:hover { background: #ffedd5; }
     .ana-adv-plan {
       display: inline-block;
