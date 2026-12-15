@@ -1681,6 +1681,10 @@
         </div>
         <div id="pcPlanMeta" class="pc-plan-meta">
           <div id="pcValidityPreview" style="font-weight:600;color:var(--text);"></div>
+          <div id="pcValidTillRow" class="hidden" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+            <label for="pcValidTill" style="font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;">Valid Till</label>
+            <input id="pcValidTill" class="input" type="date" style="width:136px;padding:3px 6px;font-size:11px;font-weight:600;" oninput="_onPaidValidTillChange()" />
+          </div>
           <div id="pcAmtRow" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
             <label for="pcAmtInput" style="font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;">Amount (₹)</label>
             <input id="pcAmtInput" class="input" type="number" step="0.01" min="0" placeholder="Optional" style="width:110px;text-align:right;font-weight:700;padding:4px 7px;" />
@@ -2327,6 +2331,31 @@
     document.getElementById("paidConfirmModal").classList.remove("hidden");
   }
 
+  function _addIsoDays(isoDate, days) {
+    const [y, m, d] = String(isoDate || "").split("-").map(Number);
+    if (!y || !m || !d) return "";
+    const dt = new Date(Date.UTC(y, m - 1, d + days));
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function _daysBetweenIso(startIso, endIso) {
+    const a = new Date(startIso + "T00:00:00Z");
+    const b = new Date(endIso + "T00:00:00Z");
+    return Math.round((b - a) / 86400000);
+  }
+
+  function _onPaidValidTillChange() {
+    if (!pendingPaidAction || pendingPaidAction.mode !== "single" || !pendingPaidAction.row) return;
+    const vt = document.getElementById("pcValidTill")?.value || "";
+    const r = pendingPaidAction.row;
+    const valEl = document.getElementById("pcValidityPreview");
+    if (!vt) return;
+    const dCount = _daysBetweenIso(r.invoice_date, vt);
+    valEl.textContent = dCount >= 0
+      ? `Validity: ${fmtBillDate(r.invoice_date)} → ${fmtBillDate(vt)} (${dCount} days)`
+      : `Valid Till cannot be before ${fmtBillDate(r.invoice_date)}`;
+  }
+
   function selectPaidPlan(months) {
     if (!pendingPaidAction) return;
     pendingPaidAction.planMonths = Number(months || 1);
@@ -2334,12 +2363,20 @@
       btn.classList.toggle("active", Number(btn.dataset.months) === pendingPaidAction.planMonths);
     });
     const valEl = document.getElementById("pcValidityPreview");
+    const vtRow = document.getElementById("pcValidTillRow");
+    const vtInp = document.getElementById("pcValidTill");
     const amtRow = document.getElementById("pcAmtRow");
     const amtInp = document.getElementById("pcAmtInput");
     const days = planDurationDays(pendingPaidAction.planMonths);
     if (pendingPaidAction.mode === "single" && pendingPaidAction.row) {
       const r = pendingPaidAction.row;
-      valEl.textContent = `Validity: ${fmtBillDate(r.invoice_date)} → ${addBillDays(r.invoice_date, days)} (${days} days)`;
+      const defaultVt = _addIsoDays(r.invoice_date, days);
+      vtInp.min = r.invoice_date;
+      vtInp.value = pendingPaidAction.planMonths > 1
+        ? (r.adv_valid_till && Number(r.plan_months) === pendingPaidAction.planMonths ? r.adv_valid_till : defaultVt)
+        : defaultVt;
+      if (vtRow) vtRow.classList.toggle("hidden", pendingPaidAction.planMonths <= 1);
+      _onPaidValidTillChange();
       amtRow.classList.remove("hidden");
       const hasUnit = r.unit_rate !== null && r.unit_rate !== undefined && r.unit_rate !== "";
       const hasCurr = r.custom_rate !== null && r.custom_rate !== undefined && r.custom_rate !== "";
@@ -2353,6 +2390,8 @@
       }
     } else {
       valEl.textContent = `Plan: ${planTextLabel(pendingPaidAction.planMonths)} (${days} days validity)`;
+      if (vtRow) vtRow.classList.add("hidden");
+      if (vtInp) vtInp.value = "";
       amtRow.classList.add("hidden");
       amtInp.value = "";
     }
@@ -2367,6 +2406,7 @@
     if (!pendingPaidAction || _busySubmitLocks.has("paidConfirm")) return;
     const { mode, id, isPaid, planMonths, row } = pendingPaidAction;
     const rawAmt = document.getElementById("pcAmtInput")?.value.trim() || "";
+    const rawVt = document.getElementById("pcValidTill")?.value.trim() || "";
     pendingPaidAction = null;
     closeModal("paidConfirmModal");
 
@@ -2385,6 +2425,9 @@
         );
       } else {
         const payload = { is_paid: isPaid, plan_months: isPaid ? planMonths : 1 };
+        if (isPaid && planMonths > 1 && rawVt) {
+          payload.adv_valid_till = rawVt;
+        }
         if (isPaid && rawAmt !== "") {
           const parsedAmt = Number(rawAmt);
           if (!Number.isNaN(parsedAmt) && parsedAmt >= 0) {
@@ -2394,10 +2437,15 @@
             }
           }
         }
-        await api(`/api/invoices/${id}/paid`, {
+        const res = await api(`/api/invoices/${id}/paid`, {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || "Could not update status");
+          return;
+        }
         showToast(
           isPaid
             ? `Marked Paid${planMonths > 1 ? ` (${planMonths}M Adv)` : ""}`
@@ -2786,7 +2834,9 @@
     const pm = Number(inv.plan_months || 1);
     const grandTotal = +(subTotal + prevBal).toFixed(2);
     const billDateFmt = fmtBillDate(inv.invoice_date);
-    const endDateFmt = addBillDays(inv.invoice_date, planDurationDays(pm));
+    const endDateFmt = (inv.is_paid && inv.adv_valid_till)
+      ? fmtBillDate(inv.adv_valid_till)
+      : addBillDays(inv.invoice_date, planDurationDays(pm));
     const custName = escapeHtml((inv.bill_name || inv.username).toUpperCase());
     const addrHtml = inv.bill_address
       ? `<div>${escapeHtml(inv.bill_address).replace(/\n/g, "<br>")}</div>`
@@ -2970,7 +3020,9 @@
     const amtStr = "\u20B9" + baseAmt.toLocaleString("en-IN", { maximumFractionDigits: 2 });
     const pm = Number(inv.plan_months || 1);
     const billDateFmt = fmtBillDate(inv.invoice_date);
-    const endDateFmt = addBillDays(inv.invoice_date, planDurationDays(pm));
+    const endDateFmt = (inv.is_paid && inv.adv_valid_till)
+      ? fmtBillDate(inv.adv_valid_till)
+      : addBillDays(inv.invoice_date, planDurationDays(pm));
     const custName = getCustomerDisplayName(inv);
     const billNo = inv.bill_no || "-";
     const coName = (bp.company || "SpotNet Services").trim();
@@ -3071,7 +3123,9 @@
     const pm = Number(inv.plan_months || 1);
     const grandTotal = +(baseAmt + prevBal).toFixed(2);
     const billDateFmt = fmtBillDate(inv.invoice_date);
-    const endDateFmt = addBillDays(inv.invoice_date, planDurationDays(pm));
+    const endDateFmt = (inv.is_paid && inv.adv_valid_till)
+      ? fmtBillDate(inv.adv_valid_till)
+      : addBillDays(inv.invoice_date, planDurationDays(pm));
     const coName = String(bp.company || "SPOTNET SERVICES");
 
     // 1. Header section (centered title + SpotNet logo on left)

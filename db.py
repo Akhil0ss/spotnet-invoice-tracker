@@ -566,6 +566,8 @@ def _apply_advance_coverage(
     inv_date = parent_row["invoice_date"]
     for offset in range(1, plan_months):
         child_date, child_mk = _add_months_to_date(inv_date, offset)
+        if child_date > valid_till:
+            break
         existing = db.fetchone(
             "SELECT id, is_paid, custom_rate FROM invoices WHERE username = ? AND month_key = ? ORDER BY id ASC LIMIT 1",
             (username, child_mk),
@@ -600,6 +602,7 @@ def set_paid_status(
     is_paid: bool,
     plan_months: int = 1,
     custom_rate: float | None = None,
+    adv_valid_till: str | None = None,
 ) -> dict[str, Any] | None:
     ensure_init()
     now_str = now_ist_iso()
@@ -612,7 +615,17 @@ def set_paid_status(
         if is_paid:
             if row.get("adv_parent_id") is None:
                 _clear_advance_children(db, row)
-            valid_till = _calc_valid_till(row["invoice_date"], pm) if pm > 1 else ""
+            if pm > 1 and adv_valid_till and adv_valid_till.strip():
+                vt_clean = adv_valid_till.strip()[:10]
+                try:
+                    date.fromisoformat(vt_clean)
+                except ValueError as exc:
+                    raise ValueError("Invalid Valid Till date") from exc
+                if vt_clean < str(row["invoice_date"])[:10]:
+                    raise ValueError("Valid Till date cannot be before invoice date")
+                valid_till = vt_clean
+            else:
+                valid_till = _calc_valid_till(row["invoice_date"], pm) if pm > 1 else ""
             if custom_rate is not None:
                 if not math.isfinite(custom_rate) or custom_rate < 0:
                     raise ValueError("Invalid amount")

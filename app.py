@@ -191,6 +191,7 @@ class PaidUpdateRequest(BaseModel):
     is_paid: bool
     plan_months: Literal[1, 3, 6, 12] = 1
     custom_rate: float | None = None
+    adv_valid_till: str | None = None
 
 
 class BulkPaidRequest(BaseModel):
@@ -424,6 +425,7 @@ def patch_paid(invoice_id: int, body: PaidUpdateRequest) -> dict[str, Any]:
             body.is_paid,
             plan_months=body.plan_months,
             custom_rate=body.custom_rate,
+            adv_valid_till=body.adv_valid_till,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
