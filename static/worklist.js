@@ -75,7 +75,7 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
 `);
 
 // --- Worklist UI and API integration ---
-const WL_PAGE_SIZE = 10;
+const WL_PAGE_SIZE = 15;
 const WL_STATUS_LABEL = { received: "Received", accepted: "Accepted", in_progress: "In progress", on_hold: "On hold", completed: "Completed", rejected: "Rejected", cancelled: "Cancelled" };
 const WL_WA_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.52 14.95L2 22l5.2-1.36A9.9 9.9 0 1 0 12.04 2Zm5.78 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.14-.96-.32-1.66-.62-2.92-1.26-4.82-4.2-4.96-4.4-.15-.19-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.27-.29.58-.36.77-.36h.56c.18 0 .42-.07.66.5.24.58.83 2.02.9 2.17.07.14.12.31.02.5-.1.19-.15.31-.29.48-.15.17-.3.38-.44.51-.14.14-.3.3-.13.59.17.29.76 1.25 1.63 2.02 1.12 1 2.07 1.31 2.36 1.46.29.14.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.14.48.22.55.34.07.12.07.69-.17 1.37Z"/></svg>';
 let wlPage = 1;
@@ -247,6 +247,7 @@ function renderWorklistRows() {
           <span class="wl-pill wl-status-${escapeHtml(item.status)}">${escapeHtml(wlLabelStatus(item.status))}</span>
           <span class="wl-pct">${item.progress}%</span>
         </div>
+        <div class="wl-progress"><div class="wl-progress-track"><div class="wl-progress-fill" style="width:${Math.max(0, Math.min(100, item.progress))}%"></div></div></div>
         ${overTag}
       </td>
       <td style="text-align:right;white-space:nowrap;">

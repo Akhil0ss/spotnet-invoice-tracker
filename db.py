@@ -387,35 +387,50 @@ def upsert_invoices(items: list[dict[str, Any]]) -> tuple[int, int]:
         unames = sorted({n["username"] for n in to_insert})
         u_ph = ",".join("?" for _ in unames)
 
-        # Promote existing ADV-* carry-forward rows if Jaze later syncs a real invoice for a covered month.
+        rate_rows = db.fetchall("SELECT username, custom_rate FROM user_rates")
+        rate_map = {r["username"]: float(r["custom_rate"]) for r in rate_rows}
+
+        # Promote existing ADV-* carry-forward rows if Jaze later syncs a real invoice for a covered month,
+        # OR convert expired ADV-* placeholder to Unpaid if real Jaze invoice date is past adv_valid_till.
         adv_placeholders = db.fetchall(
-            f"SELECT id, username, month_key FROM invoices "
+            f"SELECT id, username, month_key, COALESCE(adv_valid_till, '') AS adv_valid_till FROM invoices "
             f"WHERE username IN ({u_ph}) AND adv_parent_id IS NOT NULL "
             f"AND substr(COALESCE(jaze_invoice_id, ''), 1, 4) = 'ADV-'",
             unames,
         )
-        adv_by_um = {(r["username"], r["month_key"]): int(r["id"]) for r in adv_placeholders}
+        adv_by_um = {(r["username"], r["month_key"]): r for r in adv_placeholders}
 
         remaining_insert: list[dict[str, Any]] = []
         for n in to_insert:
-            adv_row_id = adv_by_um.pop((n["username"], n["month_key"]), None)
-            if adv_row_id is not None:
-                db.execute(
-                    "UPDATE invoices SET jaze_invoice_id = ?, invoice_date = ? WHERE id = ?",
-                    (n["jaze_invoice_id"], n["invoice_date"], adv_row_id),
-                )
+            adv_row = adv_by_um.pop((n["username"], n["month_key"]), None)
+            if adv_row is not None:
+                adv_row_id = int(adv_row["id"])
+                vt = str(adv_row["adv_valid_till"] or "")
+                if vt and n["invoice_date"] > vt:
+                    db.execute(
+                        "UPDATE invoices SET jaze_invoice_id = ?, invoice_date = ?, "
+                        "is_paid = 0, plan_months = 1, adv_valid_till = '', adv_parent_id = NULL, custom_rate = ? "
+                        "WHERE id = ?",
+                        (n["jaze_invoice_id"], n["invoice_date"], rate_map.get(n["username"]), adv_row_id),
+                    )
+                else:
+                    db.execute(
+                        "UPDATE invoices SET jaze_invoice_id = ?, invoice_date = ? WHERE id = ?",
+                        (n["jaze_invoice_id"], n["invoice_date"], adv_row_id),
+                    )
             else:
                 remaining_insert.append(n)
 
         if not remaining_insert:
             return len(to_insert), skipped
 
-        # Check active advance coverage windows per user so Jaze renewals within valid_till auto-mark Paid.
+        # Check active advance coverage windows per user using MOST RECENT parent RC (invoice_date DESC, id DESC)
+        # so an explicit shorter Valid Till overrides any older prior advance RC cleanly.
         active_adv_rows = db.fetchall(
-            f"SELECT id, username, plan_months, COALESCE(adv_valid_till, '') AS adv_valid_till, adv_parent_id "
-            f"FROM invoices WHERE username IN ({u_ph}) AND is_paid = 1 "
+            f"SELECT id, username, plan_months, COALESCE(adv_valid_till, '') AS adv_valid_till "
+            f"FROM invoices WHERE username IN ({u_ph}) AND is_paid = 1 AND adv_parent_id IS NULL "
             f"AND COALESCE(plan_months, 1) > 1 AND COALESCE(adv_valid_till, '') <> '' "
-            f"ORDER BY adv_valid_till DESC",
+            f"ORDER BY invoice_date DESC, id DESC",
             unames,
         )
         adv_window_by_u: dict[str, dict[str, Any]] = {}
@@ -437,9 +452,6 @@ def upsert_invoices(items: list[dict[str, Any]]) -> tuple[int, int]:
             if seq_val > month_seq.get(mk, 0):
                 month_seq[mk] = seq_val
 
-        rate_rows = db.fetchall("SELECT username, custom_rate FROM user_rates")
-        rate_map = {r["username"]: float(r["custom_rate"]) for r in rate_rows}
-
         values = []
         for n in remaining_insert:
             mk = n["month_key"]
@@ -448,7 +460,7 @@ def upsert_invoices(items: list[dict[str, Any]]) -> tuple[int, int]:
             adv_cov = adv_window_by_u.get(n["username"])
             is_covered = bool(adv_cov and n["invoice_date"] <= adv_cov["adv_valid_till"])
             if is_covered:
-                parent_ref = adv_cov["adv_parent_id"] if adv_cov["adv_parent_id"] is not None else adv_cov["id"]
+                parent_ref = adv_cov["id"]
                 values.append(
                     (
                         n["jaze_invoice_id"],
@@ -575,8 +587,8 @@ def _apply_advance_coverage(
         if existing:
             db.execute(
                 "UPDATE invoices SET is_paid = 1, plan_months = ?, adv_valid_till = ?, adv_parent_id = ?, custom_rate = 0 "
-                "WHERE id = ? AND (is_paid = 0 OR adv_parent_id = ? OR adv_parent_id IS NULL)",
-                (plan_months, valid_till, parent_id, int(existing["id"]), parent_id),
+                "WHERE id = ? AND (is_paid = 0 OR adv_parent_id IS NOT NULL OR COALESCE(plan_months, 1) = 1)",
+                (plan_months, valid_till, parent_id, int(existing["id"])),
             )
             continue
 
@@ -640,6 +652,21 @@ def set_paid_status(
                 )
             updated_parent = db.fetchone("SELECT * FROM invoices WHERE id = ?", (invoice_id,))
             if pm > 1 and updated_parent:
+                # Clear older future ADV- placeholders & revert real carried children past this Valid Till.
+                uname_p = updated_parent["username"]
+                db.execute(
+                    "DELETE FROM invoices WHERE username = ? AND month_key > ? AND adv_parent_id IS NOT NULL "
+                    "AND substr(COALESCE(jaze_invoice_id, ''), 1, 4) = 'ADV-'",
+                    (uname_p, updated_parent["month_key"]),
+                )
+                base_u = db.fetchone("SELECT custom_rate FROM user_rates WHERE username = ?", (uname_p,))
+                base_u_rate = float(base_u["custom_rate"]) if base_u else None
+                db.execute(
+                    "UPDATE invoices SET is_paid = 0, plan_months = 1, adv_valid_till = '', adv_parent_id = NULL, "
+                    "custom_rate = COALESCE(?, custom_rate) "
+                    "WHERE username = ? AND adv_parent_id IS NOT NULL AND invoice_date > ?",
+                    (base_u_rate, uname_p, valid_till),
+                )
                 _apply_advance_coverage(db, updated_parent, pm, valid_till, now_str)
             return updated_parent
 
@@ -709,10 +736,10 @@ def get_invoices_page(
     date_range: str = "month",
     sort: str = "asc",
     page: int = 1,
-    page_size: int = 10,
+    page_size: int = 20,
     include_analytics: bool = True,
 ) -> dict[str, Any]:
-    """Fetch paginated invoices (10/page) + optional analytics in ONE single DB connection."""
+    """Fetch paginated invoices (default 20/page) + optional analytics in ONE single DB connection."""
     ensure_init()
     where_sql, params = _build_where(month_key, search, status, date_range)
     order_sql = "i.invoice_date DESC, i.id DESC" if sort == "desc" else "i.invoice_date ASC, i.id ASC"
@@ -918,6 +945,29 @@ def _get_analytics_with(db: _DBWrapper, month_key: str) -> dict[str, Any]:
     total_amount = float(row["total_amount"])
     paid_amount = float(row["paid_amount"])
 
+    adv_rows = db.fetchall(
+        """
+        SELECT
+            username,
+            COALESCE(plan_months, 1) AS plan_months,
+            invoice_date,
+            COALESCE(adv_valid_till, '') AS adv_valid_till,
+            custom_rate,
+            CASE WHEN adv_parent_id IS NOT NULL THEN 1 ELSE 0 END AS is_carried
+        FROM invoices
+        WHERE month_key = ?
+          AND is_paid = 1
+          AND COALESCE(plan_months, 1) > 1
+        ORDER BY COALESCE(adv_valid_till, invoice_date) ASC, username ASC
+        """,
+        (month_key,),
+    )
+    adv_m3 = sum(1 for r in adv_rows if int(r["plan_months"] or 1) == 3)
+    adv_m6 = sum(1 for r in adv_rows if int(r["plan_months"] or 1) == 6)
+    adv_m12 = sum(1 for r in adv_rows if int(r["plan_months"] or 1) == 12)
+    adv_other = sum(1 for r in adv_rows if int(r["plan_months"] or 1) not in (1, 3, 6, 12))
+    adv_amt = round(sum(float(r["custom_rate"] or 0) for r in adv_rows), 2)
+
     return {
         "month_key": month_key,
         "total_count": total_count,
@@ -931,6 +981,25 @@ def _get_analytics_with(db: _DBWrapper, month_key: str) -> dict[str, Any]:
         "collection_pct": round((paid_count / total_count * 100) if total_count else 0.0, 1),
         "amount_pct": round((paid_amount / total_amount * 100) if total_amount else 0.0, 1),
         "trend": full_year_trend,
+        "adv_breakdown": {
+            "total_count": len(adv_rows),
+            "m3": adv_m3,
+            "m6": adv_m6,
+            "m12": adv_m12,
+            "other": adv_other,
+            "amount": adv_amt,
+            "users": [
+                {
+                    "username": r["username"],
+                    "plan_months": int(r["plan_months"] or 1),
+                    "invoice_date": r["invoice_date"],
+                    "adv_valid_till": r["adv_valid_till"] or "",
+                    "custom_rate": r["custom_rate"],
+                    "is_carried": bool(r["is_carried"]),
+                }
+                for r in adv_rows
+            ],
+        },
     }
 
 

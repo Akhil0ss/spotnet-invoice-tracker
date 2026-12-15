@@ -154,6 +154,10 @@
   color: var(--muted);
   white-space: nowrap;
 }
+.wl-progress { width: 100%; max-width: 112px; margin-top: 4px; }
+.wl-progress-track { height: 5px; background: #ffedd5; border-radius: 99px; overflow: hidden; }
+.wl-progress-fill { height: 100%; background: linear-gradient(90deg, #ea580c, #facc15); border-radius: 99px; }
+.wl-row-completed .wl-progress-fill { background: #16a34a; }
 .wl-pill {
   display: inline-flex;
   align-items: center;

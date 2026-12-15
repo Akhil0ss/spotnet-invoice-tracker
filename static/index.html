@@ -795,6 +795,8 @@
       body.printing-analytics .stat-card { padding: 8px 10px !important; box-shadow: none !important; }
       body.printing-analytics .stat-val { font-size: 14pt !important; }
       body.printing-analytics .panel { box-shadow: none !important; padding: 10px !important; }
+      body.printing-analytics .ana-adv-users { grid-template-columns: repeat(3, 1fr) !important; gap: 5px !important; }
+      body.printing-analytics .ana-adv-panel { margin-top: 8px !important; }
       body.printing-ledger #invoicesTab,
       body.printing-ledger #analyticsTab,
       body.printing-ledger #worklistTab,
@@ -983,6 +985,46 @@
       font-size: 12px;
       font-weight: 600;
       color: var(--muted);
+    }
+    .ana-adv-panel { margin-top: 10px; }
+    .ana-adv-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .ana-adv-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+    .ana-adv-users {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .ana-adv-user {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid #fed7aa;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .ana-adv-user:hover { background: #ffedd5; }
+    .ana-adv-plan {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: #dbeafe;
+      color: #1d4ed8;
+      border: 1px solid #93c5fd;
     }
     #invoicesTab td:nth-child(3) { white-space: normal; word-break: break-word; }
     .user-cell { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
@@ -1430,6 +1472,16 @@
           <div id="trendBars" class="trend-bars"></div>
         </div>
       </div>
+      <div id="analyticsAdvPanel" class="panel ana-adv-panel">
+        <div class="ana-adv-head">
+          <span class="ana-adv-title">📦 Advance Paid Plans (<span id="anaAdvMonthLbl"></span>) — <strong id="anaAdvTotalLbl">0 (₹0)</strong></span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span id="anaAdvPills" class="la-mode-pills" style="margin-top:0;"></span>
+            <button type="button" class="btn btn-sm" onclick="openAdvanceInvoices('')">View Advance →</button>
+          </div>
+        </div>
+        <div id="anaAdvUsers" class="ana-adv-users"></div>
+      </div>
       <div class="analytics-lower-note" id="missingRateNote"></div>
 
       <hr class="analytics-divider" />
@@ -1871,7 +1923,7 @@
 
 <script src="/static/worklist.js"></script>
 <script>
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 20;
   let currentMonth = localStorage.getItem("sn_month") || new Date().toISOString().slice(0, 7);
   let currentPage = Math.max(1, parseInt(localStorage.getItem("sn_page") || "1", 10) || 1);
   let activeTab = localStorage.getItem("sn_tab") || "invoices";
@@ -2414,11 +2466,16 @@
     await _withSubmitLock("paidConfirm", "pcYesBtn", "Saving...", async () => {
       if (mode === "bulk") {
         const ids = Array.from(selectedIds);
-        selectedIds.clear();
-        await api("/api/invoices/bulk-paid", {
+        const res = await api("/api/invoices/bulk-paid", {
           method: "POST",
           body: JSON.stringify({ ids, is_paid: isPaid, plan_months: isPaid ? planMonths : 1 }),
         });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          showToast(err.detail || "Could not update invoices");
+          return;
+        }
+        selectedIds.clear();
         showToast(
           isPaid
             ? `${ids.length} invoice(s) marked Paid${planMonths > 1 ? ` (${planMonths}M Adv)` : ""}`
@@ -2648,6 +2705,15 @@
     await loadData(true);
   }
 
+  function openAdvanceInvoices(username = "") {
+    document.getElementById("statusFilter").value = "advance";
+    document.getElementById("dateRangeFilter").value = "month";
+    document.getElementById("searchInput").value = username || "";
+    currentPage = 1;
+    switchTab("invoices");
+    loadData(false);
+  }
+
   function renderAnalytics(a) {
     lastAnalyticsData = a;
     document.getElementById("anaMonthLbl").textContent = a.month_key;
@@ -2681,6 +2747,43 @@
     document.getElementById("missingRateNote").textContent = a.missing_rate_count
       ? `⚠ ${a.missing_rate_count} entry(s) pending Rate / Price.`
       : "All entries have Rate / Price set.";
+
+    const adv = a.adv_breakdown || {};
+    const advTotal = Number(adv.total_count || a.adv_count || 0);
+    const advAmt = Number(adv.amount || 0);
+    document.getElementById("anaAdvMonthLbl").textContent = _fmtMonthShort(a.month_key) || a.month_key;
+    document.getElementById("anaAdvTotalLbl").textContent = `${advTotal} User${advTotal === 1 ? "" : "s"} (₹${advAmt.toLocaleString("en-IN")})`;
+    const advPillsEl = document.getElementById("anaAdvPills");
+    const pills = [
+      `<span class="la-mode-pill">3M: ${Number(adv.m3 || 0)}</span>`,
+      `<span class="la-mode-pill">6M: ${Number(adv.m6 || 0)}</span>`,
+      `<span class="la-mode-pill">12M: ${Number(adv.m12 || 0)}</span>`,
+    ];
+    if (Number(adv.other || 0) > 0) pills.push(`<span class="la-mode-pill">Other: ${Number(adv.other)}</span>`);
+    advPillsEl.innerHTML = pills.join("");
+    const advUsersEl = document.getElementById("anaAdvUsers");
+    const advUsers = Array.isArray(adv.users) ? adv.users : [];
+    if (advUsers.length === 0) {
+      advUsersEl.innerHTML = `<div style="grid-column:1 / -1;font-size:11.5px;color:var(--muted);padding:4px 0;">No Advance Paid (3M / 6M / 12M) Jaze customers in ${_fmtMonthShort(a.month_key) || a.month_key}.</div>`;
+    } else {
+      advUsersEl.innerHTML = advUsers.slice(0, 24).map((u) => {
+        const till = u.adv_valid_till ? `Till ${escapeHtml(u.adv_valid_till)}` : escapeHtml(u.invoice_date || "");
+        const rateTxt = u.custom_rate != null ? `₹${Number(u.custom_rate).toLocaleString("en-IN")}` : "₹—";
+        const tag = u.is_carried ? "Carry" : "New";
+        return `
+          <div class="ana-adv-user" title="View ${escapeHtml(u.username)} in Invoices" data-user="${escapeHtml(u.username)}" onclick="openAdvanceInvoices(this.dataset.user)">
+            <div style="min-width:0;overflow:hidden;">
+              <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(u.username)}</div>
+              <div style="font-size:10.5px;color:var(--muted);">${till} • ${tag}</div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <span class="ana-adv-plan">${Number(u.plan_months)}M</span>
+              <div style="font-weight:700;font-size:11px;margin-top:2px;">${rateTxt}</div>
+            </div>
+          </div>
+        `;
+      }).join("") + (advUsers.length > 24 ? `<div style="grid-column:1 / -1;font-size:11px;color:var(--muted);text-align:center;">+ ${advUsers.length - 24} more — click "View Advance →" to see all</div>` : "");
+    }
 
     const nonZeroAmtMonths = a.trend.filter((t) => Number(t.total_amount || 0) > 0).length;
     const effectiveMetric = trendMetric === "auto" ? (nonZeroAmtMonths >= 2 ? "amount" : "count") : trendMetric;

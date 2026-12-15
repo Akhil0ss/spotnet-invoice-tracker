@@ -258,6 +258,9 @@ def auth_login(body: PinLoginRequest, request: Request, response: Response) -> d
         wait_s = max(1, int(lock_until - now_ts))
         raise HTTPException(status_code=429, detail=f"Too many failed attempts. Try again in {wait_s}s.")
     if not check_app_pin(body.pin):
+        if len(_LOGIN_FAILURES) > 500:
+            for k in [k for k, (_, lu) in _LOGIN_FAILURES.items() if lu <= now_ts]:
+                _LOGIN_FAILURES.pop(k, None)
         fails += 1
         _LOGIN_FAILURES[ip] = (fails, now_ts + 30.0 if fails >= 5 else 0.0)
         raise HTTPException(status_code=401, detail="Invalid PIN. Please try again.")
@@ -328,7 +331,7 @@ def list_invoices(
     date_range: str = "month",
     sort: str = "asc",
     page: int = 1,
-    page_size: int = 10,
+    page_size: int = 20,
     include_analytics: bool = True,
 ) -> dict[str, Any]:
     target_month = month or datetime.now(IST).strftime("%Y-%m")
