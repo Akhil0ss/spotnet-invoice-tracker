@@ -456,3 +456,10 @@
     margin-top: 7px;
   }
 }
+
+#worklistTab .wl-filters {
+  display: grid;
+  grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.15fr) repeat(2,minmax(0,.85fr));
+}
+#worklistTab .wl-filters > * { width:100%; min-width:0; box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; }
+#wlPdfForm .input { box-sizing:border-box; max-width:100%; }

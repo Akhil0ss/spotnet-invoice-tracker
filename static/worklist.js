@@ -2,6 +2,9 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
 <!-- TAB 4: Worklist (single-line filter + non-wrapping summary + clean 3-column table) -->
 <div id="worklistTab" class="hidden wl-shell no-print">
   <div class="wl-feedback sr-only" id="wlFeedback" role="status"></div>
+  <div id="wlMiniBar" class="ledger-mini-bar">
+    <div id="wlStats" class="wl-mini-links" aria-label="Work summary"></div>
+  </div>
   <div class="wl-filters no-print">
     <input aria-label="Search work" id="wlSearch" class="input wl-search" type="search" placeholder="Search..." autocomplete="off" />
     <select aria-label="Status" id="wlStatus" class="select">
@@ -25,9 +28,6 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
     </select>
     <label class="wl-date-wrap"><span>From</span><input aria-label="Received from" id="wlFrom" type="date"></label>
     <label class="wl-date-wrap"><span>To</span><input aria-label="Received to" id="wlTo" type="date"></label>
-  </div>
-  <div id="wlMiniBar" class="ledger-mini-bar">
-    <div id="wlStats" class="wl-mini-links" aria-label="Work summary"></div>
   </div>
   <div class="wl-table-wrap">
     <table class="wl-table"><thead><tr><th>Customer</th><th>Status</th><th style="text-align:right;width:1%;">Action</th></tr></thead><tbody id="wlRows"><tr><td colspan="3" class="wl-empty">Loading worklist...</td></tr></tbody></table>
@@ -55,7 +55,7 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
         <div class="field"><label for="wlDue">Deadline</label><input class="input" id="wlDue" type="date" /></div>
         <div class="field wl-span-2"><label for="wlRejectedBy">Rejected by</label><input class="input" id="wlRejectedBy" maxlength="200" /></div>
         <div class="field wl-span-2"><label for="wlDescription">Work details</label><textarea class="input" id="wlDescription" maxlength="4000" placeholder="Scope, requirements, materials..."></textarea></div>
-        <div class="field wl-span-2"><label>Checklist</label><div id="wlChecklistEditor" class="wl-checklist-editor"></div><button class="btn btn-sm" type="button" style="margin-top:6px" onclick="addWorkChecklistRow()">+ Add checklist item</button></div>
+        <div class="field wl-span-2"><label>Checklist</label><div id="wlChecklistEditor" class="wl-checklist-editor"></div><button class="btn btn-sm" type="button" style="margin-top:6px;width:100%;justify-content:center" onclick="addWorkChecklistRow()">+ Add checklist item</button></div>
         <div class="field wl-span-2"><label for="wlReason">Reason <span id="wlReasonRequired" class="text-red"></span></label><textarea class="input" id="wlReason" maxlength="1000" placeholder="Required for On hold, Rejected and Cancelled"></textarea></div>
         <div class="field wl-span-2"><label for="wlNote">Update note</label><textarea class="input" id="wlNote" maxlength="2000" placeholder="Short update recorded in work history"></textarea></div>
       </div>
@@ -75,7 +75,7 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
 `);
 
 // --- Worklist UI and API integration ---
-const WL_PAGE_SIZE = 15;
+const WL_PAGE_SIZE = 10;
 const WL_STATUS_LABEL = { received: "Received", accepted: "Accepted", in_progress: "In progress", on_hold: "On hold", completed: "Completed", rejected: "Rejected", cancelled: "Cancelled" };
 const WL_WA_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.52 14.95L2 22l5.2-1.36A9.9 9.9 0 1 0 12.04 2Zm5.78 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.14-.96-.32-1.66-.62-2.92-1.26-4.82-4.2-4.96-4.4-.15-.19-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.27-.29.58-.36.77-.36h.56c.18 0 .42-.07.66.5.24.58.83 2.02.9 2.17.07.14.12.31.02.5-.1.19-.15.31-.29.48-.15.17-.3.38-.44.51-.14.14-.3.3-.13.59.17.29.76 1.25 1.63 2.02 1.12 1 2.07 1.31 2.36 1.46.29.14.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.14.48.22.55.34.07.12.07.69-.17 1.37Z"/></svg>';
 let wlPage = 1;
@@ -604,8 +604,7 @@ function printWorklist() {
       <form id="wlPdfForm">
         <div class="wl-export-fields"></div>
         <p role="status"></p>
-        <div class="modal-actions" style="flex-wrap:wrap;justify-content:space-between;">
-          <button type="button" class="btn" data-reset>Clear filters</button>
+        <div class="modal-actions" style="flex-wrap:wrap;justify-content:flex-end;">
           <div style="display:flex;gap:6px;">
             <button type="button" id="wlPrintReportBtn" class="btn">🖨 Print</button>
             <button type="submit" id="wlDownloadPdfBtn" class="btn btn-primary">⬇ Download PDF</button>
@@ -617,35 +616,41 @@ function printWorklist() {
     modal.addEventListener("click", (e) => { if (e.target === modal) closeModal("wlPdfModal"); });
     modal.querySelector("#wlPdfForm").addEventListener("submit", (e) => handleWorklistExport(e, "pdf"));
     modal.querySelector("#wlPrintReportBtn").addEventListener("click", (e) => handleWorklistExport(e, "print"));
-    modal.querySelector("[data-reset]").onclick = () => {
-      for (const input of modal.querySelectorAll("[name]")) input.value = "";
-      modal.querySelector('[role="status"]').textContent = "";
-    };
   }
   const fields = modal.querySelector(".wl-export-fields");
-  fields.replaceChildren();
-  const defs = [
-    ["q", "Search", wlField("wlSearch"), true],
-    ["status", "Status / Filter", wlField("wlStatus"), false],
-    ["category", "Category", wlField("wlCategory"), false],
-    ["date_from", "From", wlField("wlFrom"), false],
-    ["date_to", "To", wlField("wlTo"), false],
-  ];
-  for (const [key, title, orig, wide] of defs) {
-    const input = orig.cloneNode(true);
-    input.removeAttribute("id");
-    input.name = key;
-    input.value = orig.value;
-    input.style.width = "100%";
-    input.className = orig.tagName === "SELECT" ? "select" : "input";
-    const label = document.createElement("label");
-    if (wide) label.className = "wl-export-search";
-    label.append(title, input);
-    fields.append(label);
-  }
+  fields.innerHTML = `<label>Time frame<select class="select" name="period">
+    <option>All Time</option><option>Daily</option><option>Weekly</option><option>Monthly</option>
+    </select></label><label><span></span><input class="input" type="date" name="anchor" required></label>`;
+  const period = fields.querySelector("select");
+  const anchor = fields.querySelector("input");
+  anchor.value = wlToday();
+  period.onchange = () => {
+    const all = period.value === "All Time";
+    anchor.disabled = all;
+    anchor.parentElement.style.display = all ? "none" : "";
+    period.parentElement.style.gridColumn = all ? "1 / -1" : "";
+    anchor.previousElementSibling.textContent = {Daily:"Date", Weekly:"Date in week (Mon–Sun)", Monthly:"Date in month"}[period.value] || "";
+  };
+  period.onchange();
   modal.querySelector('[role="status"]').textContent = "";
   modal.classList.remove("hidden");
-  fields.querySelector("input")?.focus();
+  period.focus();
+}
+
+function wlReportRange(period, date) {
+  if (period === "All Time") return null;
+  const start = new Date(date + "T00:00:00Z");
+  if (!Number.isFinite(start.getTime())) throw Error("Select a valid date.");
+  const end = new Date(start);
+  if (period === "Weekly") {
+    start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+    end.setTime(start.getTime());
+    end.setUTCDate(end.getUTCDate() + 6);
+  } else if (period === "Monthly") {
+    start.setUTCDate(1);
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  }
+  return [start, end].map(d => d.toISOString().slice(0, 10));
 }
 
 function _computeRowsSummary(rows) {
@@ -946,21 +951,14 @@ async function handleWorklistExport(event, mode = "pdf") {
   message.textContent = mode === "print" ? "Preparing print report..." : "Preparing PDF...";
   try {
     const params = new URLSearchParams();
-    const summary = [];
-    const stVal = form.elements.namedItem("status")?.value || "";
-    const qVal = form.elements.namedItem("q")?.value.trim() || "";
-    const catVal = form.elements.namedItem("category")?.value.trim() || "";
-    const dfVal = form.elements.namedItem("date_from")?.value.trim() || "";
-    const dtVal = form.elements.namedItem("date_to")?.value.trim() || "";
-    if (qVal) { params.set("q", qVal); summary.push(`Search: ${qVal}`); }
-    if (stVal === "__overdue") { params.set("overdue", "true"); summary.push("Overdue only"); }
-    else if (stVal === "__archived") { params.set("archived", "true"); summary.push("Archived work"); }
-    else if (stVal) { params.set("status", stVal); summary.push(`Status: ${wlLabelStatus(stVal)}`); }
-    if (catVal) { params.set("category", catVal); summary.push(`Category: ${catVal}`); }
-    if (dfVal) { params.set("date_from", dfVal); summary.push(`From: ${dfVal}`); }
-    if (dtVal) { params.set("date_to", dtVal); summary.push(`To: ${dtVal}`); }
-
-    if (dfVal && dtVal && dfVal > dtVal) throw Error("To date must be on or after From date.");
+    const period = form.elements.namedItem("period").value;
+    const range = wlReportRange(period, form.elements.namedItem("anchor").value);
+    const summary = [period];
+    if (range) {
+      params.set("date_from", range[0]);
+      params.set("date_to", range[1]);
+      summary.push([...new Set(range)].join(" to "));
+    }
     params.set("page_size", "100");
     const rows = [];
     let page = 1;
