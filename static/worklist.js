@@ -28,7 +28,6 @@ document.getElementById("appShell").insertAdjacentHTML("beforeend", `
   </div>
   <div id="wlMiniBar" class="ledger-mini-bar">
     <div id="wlStats" class="wl-mini-links" aria-label="Work summary"></div>
-    <span id="wlMiniRight" style="color:var(--orange-dark);font-size:11px;white-space:nowrap;"></span>
   </div>
   <div class="wl-table-wrap">
     <table class="wl-table"><thead><tr><th>Customer</th><th>Status</th><th style="text-align:right;width:1%;">Action</th></tr></thead><tbody id="wlRows"><tr><td colspan="3" class="wl-empty">Loading worklist...</td></tr></tbody></table>
@@ -226,10 +225,6 @@ function renderWorklistStats(stats) {
   wlField("wlStats").innerHTML = labels.map(([key, label, active]) =>
     `<button type="button" class="wl-kpi-link${active ? " is-active" : ""}" data-kpi="${key}" title="Filter by ${label}" onclick="toggleWorkKpiFilter('${key}')">${label}:<strong>${Number(viewStats[key] || 0)}</strong></button>`
   ).join('<span style="color:#fdba74;">•</span>');
-  const rightEl = wlField("wlMiniRight");
-  if (rightEl) {
-    rightEl.textContent = stVal === "__archived" ? "Archived" : `${wlTotal} showing`;
-  }
 }
 
 function renderWorklistAssignees(names) {
