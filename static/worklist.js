@@ -250,7 +250,7 @@ function renderWorklistRows() {
         ${overTag}
       </td>
       <td style="text-align:right;white-space:nowrap;">
-        <button class="btn btn-sm btn-primary" type="button" onclick="showWorkDetail('${safeId}')">View</button>
+        <button class="btn btn-sm btn-primary wl-view-btn" type="button" onclick="showWorkDetail('${safeId}')"><span class="wl-eye" aria-hidden="true">👁</span><span>View</span></button>
       </td>
     </tr>`;
   }).join("");

@@ -175,6 +175,17 @@
 .wl-priority-high { color: #b91c1c; background: #fee2e2; border-color: #fca5a5; }
 .wl-priority-normal { color: #9a3412; background: #fffbeb; border-color: var(--border); }
 .wl-priority-low { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
+.wl-view-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 10px !important;
+  line-height: 1.1;
+}
+.wl-view-btn .wl-eye { font-size: 13px; line-height: 1; }
+.wl-view-btn span:last-child { font-size: 10px; font-weight: 700; }
 .wl-empty { padding: 30px 14px !important; color: var(--muted); text-align: center; font-weight: 600; }
 
 /* Modals (scrollable with hidden scrollbar) */
@@ -334,9 +345,11 @@
 
 @media (max-width: 720px) {
   .wl-filters { padding: 5px 6px; gap: 4px; margin-bottom: 6px; }
-  .wl-search { flex: 0 0 25%; width: 25%; height: 28px; font-size: 10px; padding: 0 4px; }
-  .wl-filters .select { flex: 1 1 0; height: 28px; font-size: 10px; padding: 0 2px; }
-  .wl-date-wrap { flex: 1 1 0; height: 28px; font-size: 10px; padding: 0 3px; }
+  .wl-search { flex: 0 0 24%; width: 24%; height: 28px; font-size: 10px; padding: 0 4px; }
+  #wlStatus { flex: 1 1 0; }
+  #wlCategory { flex: 1.25 1 0; }
+  .wl-filters .select { height: 28px; font-size: 10px; padding: 0 2px; }
+  .wl-date-wrap { flex: 0.78 1 0; height: 28px; font-size: 10px; padding: 0 3px; }
 
   #wlMiniBar { padding: 5px 6px; font-size: 10px; margin-bottom: 7px; }
   .wl-kpi-link { padding: 1px 2px; font-size: 10px; }
